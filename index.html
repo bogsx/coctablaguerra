@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Control de Guerras CoC</title>
+  <style>
+    :root {
+      --bg: #0d0f12;
+      --surface: #161920;
+      --surface-2: #1f242e;
+      --border: #2a303c;
+      --text: #eef1f6;
+      --muted: #8b95a5;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --yellow: #f59e0b;
+      --yellow-bg: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --gold: #eab308;
+      --accent: #3b82f6;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 80px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(13, 15, 18, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.2px; }
+    .war-count { font-size: 0.78rem; color: var(--muted); background: var(--surface-2); padding: 4px 10px; border-radius: 999px; }
+
+    .container { max-width: 780px; margin: 0 auto; padding: 14px; }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      background: var(--surface);
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 9px 4px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn.active { background: var(--surface-2); color: var(--text); }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .copy-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-red { background: var(--red-bg); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+    .btn-green { background: var(--green-bg); border-color: rgba(34, 197, 94, 0.35); color: #86efac; }
+    .btn-sm { padding: 5px 9px; font-size: 0.73rem; border-radius: 7px; }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    input[type="text"], textarea, select {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus, textarea:focus, select:focus { border-color: var(--accent); }
+
+    .chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .chip {
+      white-space: nowrap;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .chip.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+    .player-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 9px;
+    }
+
+    .player-card.rec-yes { border-left-color: var(--green); }
+    .player-card.rec-warn { border-left-color: var(--yellow); }
+    .player-card.rec-no { border-left-color: var(--red); }
+
+    .player-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .player-name { font-weight: 700; font-size: 0.96rem; word-break: break-word; }
+
+    .badge {
+      font-size: 0.71rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .badge-yes { background: var(--green-bg); color: var(--green); }
+    .badge-warn { background: var(--yellow-bg); color: var(--yellow); }
+    .badge-no { background: var(--red-bg); color: var(--red); }
+
+    .rec-reason {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      line-height: 1.35;
+    }
+
+    .narrative-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.77rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      line-height: 1.4;
+    }
+
+    .narrative-box b { color: var(--text); font-weight: 600; }
+
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stats-row b { color: var(--text); }
+    .star-val { color: var(--gold) !important; }
+
+    .history-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .h-pill {
+      font-size: 0.71rem;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .h-pill.ok { border-color: rgba(34, 197, 94, 0.35); color: #bbf7d0; }
+    .h-pill.warn { border-color: rgba(245, 158, 11, 0.4); color: #fde68a; }
+    .h-pill.bad { border-color: rgba(239, 68, 68, 0.35); color: #fecaca; }
+
+    .player-actions {
+      margin-top: 8px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    /* TABLA LIGA DE CLANES */
+    .cwl-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 8px;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.75rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    .num { text-align: center; white-space: nowrap; }
+
+    tr.cutoff-row td {
+      border-bottom: 2px dashed var(--gold);
+    }
+
+    tr.bench-row {
+      opacity: 0.58;
+    }
+
+    .rank-badge {
+      display: inline-block;
+      min-width: 22px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 0.75rem;
+      padding: 2px 5px;
+      border-radius: 6px;
+      background: var(--surface-2);
+    }
+
+    .rank-top { background: rgba(234, 179, 8, 0.18); color: var(--gold); }
+
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+
+    .dot-yes { background: var(--green); }
+    .dot-warn { background: var(--yellow); }
+    .dot-no { background: var(--red); }
+
+    textarea {
+      min-height: 220px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      line-height: 1.45;
+      resize: vertical;
+    }
+
+    .helper { font-size: 0.78rem; color: var(--muted); margin: 8px 0 12px; line-height: 1.45; }
+
+    .war-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .war-item:last-child { border-bottom: none; }
+    .war-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    .empty { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 0.9rem; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      transition: transform 0.22s ease;
+      z-index: 50;
+      white-space: nowrap;
+    }
+
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚔️ Control de Guerras</h1>
+  <span class="war-count" id="warCountBadge">0 guerras</span>
+</header>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('players', this)">Jugadores</button>
+    <button class="tab-btn" onclick="switchTab('cwl', this)">🏆 Liga</button>
+    <button class="tab-btn" onclick="switchTab('import', this)">+ Pegar</button>
+    <button class="tab-btn" onclick="switchTab('wars', this)">Historial</button>
+  </div>
+
+  <!-- VISTA JUGADORES -->
+  <div id="view-players" class="view active">
+    <div class="copy-actions">
+      <button class="btn btn-green" onclick="copyList('rec')">📋 Sí meter</button>
+      <button class="btn btn-red" onclick="copyList('last_no')">📋 No (Última)</button>
+      <button class="btn btn-red" onclick="copyList('all_no')">📋 No (Todos)</button>
+    </div>
+
+    <div class="controls">
+      <input type="text" id="searchInput" placeholder="Buscar jugador..." oninput="renderPlayers()">
+      <div class="chips">
+        <button class="chip active" onclick="setFilter('all', this)">Todos</button>
+        <button class="chip" onclick="setFilter('yes', this)">✅ Meter</button>
+        <button class="chip" onclick="setFilter('warn', this)">⚠️ Evaluar</button>
+        <button class="chip" onclick="setFilter('no', this)">❌ No meter</button>
+        <button class="chip" onclick="setFilter('hidden', this)">🚫 Ocultos</button>
+      </div>
+      <select id="sortSelect" onchange="renderPlayers()">
+        <option value="rec">Ordenar: Recomendados primero</option>
+        <option value="status">Ordenar: Inactivos primero</option>
+        <option value="stars">Ordenar: Más estrellas</option>
+        <option value="attacks">Ordenar: Más ataques</option>
+        <option value="missed">Ordenar: Más faltas (0/2)</option>
+        <option value="name">Ordenar: Alfabético</option>
+      </select>
+    </div>
+
+    <div id="playersList"></div>
+  </div>
+
+  <!-- VISTA LIGA DE CLANES (TOP) -->
+  <div id="view-cwl" class="view">
+    <div class="card" style="padding:12px;">
+      <div class="cwl-controls">
+        <select id="cwlSize" onchange="renderCWL()">
+          <option value="15">Corte Liga: Top 15</option>
+          <option value="30">Corte Liga: Top 30</option>
+        </select>
+        <select id="cwlSort" onchange="renderCWL()">
+          <option value="stars_attacks">Orden: Estrellas + Ataques</option>
+          <option value="attacks_stars">Orden: Ataques + Estrellas</option>
+          <option value="avg_stars">Orden: Promedio ★ / Guerra</option>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <label style="font-size:0.8rem;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="cwlOnlyActive" checked onchange="renderCWL()">
+          Solo habilitados (ocultar 0/2 en última)
+        </label>
+        <button class="btn btn-primary btn-sm" onclick="copyCWL()">📋 Copiar clasificados</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>Jugador</th>
+            <th class="num">★</th>
+            <th class="num">Atq</th>
+            <th class="num">G</th>
+            <th class="num">Faltas</th>
+          </tr>
+        </thead>
+        <tbody id="cwlTableBody"></tbody>
+      </table>
+    </div>
+    <div class="helper" style="margin-top:8px;">
+      • La línea dorada marca el corte de titulares para Liga.<br>
+      • <b>Atq</b> muestra ataques realizados sobre ataques disponibles (2 por guerra).
+    </div>
+  </div>
+
+  <!-- VISTA IMPORTAR -->
+  <div id="view-import" class="view">
+    <div class="card">
+      <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:6px;">Nombre de la guerra (opcional)</label>
+      <input type="text" id="warNameInput" placeholder="Ej: G3 (si lo dejas vacío se numera solo)" style="margin-bottom:12px;">
+
+      <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:6px;">Pega el texto de la guerra aquí</label>
+      <textarea id="importText" placeholder="# G3&#10;Topo | 2 | 4&#10;Eli | 1 | 2&#10;GelaspumperPsyX | 0 | 0"></textarea>
+      <div class="helper">
+        Formato por línea: <b>Nombre | Ataques (0, 1 o 2) | Estrellas</b><br>
+        • <b>2</b> = hizo ambos ataques &nbsp;|&nbsp; <b>1</b> = hizo 1/2 (cuenta como válido) &nbsp;|&nbsp; <b>0</b> = sin atacar (falta).<br>
+        • Si la primera línea empieza con <b>#</b>, se usa como título de la guerra.
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="importWar()">Guardar Guerra</button>
+    </div>
+  </div>
+
+  <!-- VISTA HISTORIAL Y RESPALDO -->
+  <div id="view-wars" class="view">
+    <div class="card">
+      <h3 style="font-size:0.95rem;margin-bottom:10px;">Guerras registradas</h3>
+      <div id="warsList"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="font-size:0.95rem;margin-bottom:10px;">Respaldo de datos</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="btn" onclick="exportBackup()">⬇️ Exportar JSON</button>
+        <button class="btn" onclick="document.getElementById('backupFile').click()">⬆️ Importar JSON</button>
+        <input type="file" id="backupFile" accept=".json" style="display:none" onchange="importBackup(event)">
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const STORAGE_KEY = 'coc_war_tracker_v2';
+  const OLD_KEY = 'coc_war_tracker_v1';
+  let state = loadState();
+  let currentFilter = 'all';
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { wars: parsed.wars || [], hidden: parsed.hidden || [] };
+      }
+      // Migración automática si tenías datos en v1
+      const oldRaw = localStorage.getItem(OLD_KEY);
+      if (oldRaw) {
+        const parsed = JSON.parse(oldRaw);
+        const migratedWars = (parsed.wars || []).map(w => ({
+          ...w,
+          entries: (w.entries || []).map(e => ({
+            name: e.name,
+            attacks: typeof e.attacks === 'number' ? e.attacks : (e.attacked ? 2 : 0),
+            stars: Number(e.stars) || 0
+          }))
+        }));
+        return { wars: migratedWars, hidden: parsed.hidden || [] };
+      }
+    } catch (e) {}
+    return { wars: [], hidden: [] };
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    updateHeader();
+  }
+
+  function updateHeader() {
+    const n = state.wars.length;
+    document.getElementById('warCountBadge').textContent = `${n} ${n === 1 ? 'guerra' : 'guerras'}`;
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function normalizeKey(name) {
+    return name.trim().toLowerCase();
+  }
+
+  function switchTab(tab, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('view-' + tab).classList.add('active');
+    if (tab === 'players') renderPlayers();
+    if (tab === 'cwl') renderCWL();
+    if (tab === 'wars') renderWars();
+  }
+
+  function setFilter(f, btn) {
+    currentFilter = f;
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    renderPlayers();
+  }
+
+  function buildNarrative(warMap, firstWarIdx) {
+    const parts = [];
+    let prevAbsent = false;
+
+    for (let i = firstWarIdx; i < state.wars.length; i++) {
+      const warName = state.wars[i].name;
+      const entry = warMap.get(i);
+
+      if (!entry) {
+        parts.push(`no entró en ${warName}`);
+        prevAbsent = true;
+      } else {
+        const atq = entry.attacks;
+        const st = entry.stars;
+        if (prevAbsent) {
+          if (atq === 0) {
+            parts.push(`volvió en ${warName} y no atacó`);
+          } else {
+            parts.push(`volvió en ${warName} y atacó (${st}★, ${atq}/2)`);
+          }
+        } else {
+          if (atq === 0) {
+            parts.push(`no atacó en ${warName}`);
+          } else {
+            parts.push(`atacó en ${warName} (${st}★, ${atq}/2)`);
+          }
+        }
+        prevAbsent = false;
+      }
+    }
+
+    if (!parts.length) return '';
+    const joined = parts.join(', ');
+    return joined.charAt(0).toUpperCase() + joined.slice(1) + '.';
+  }
+
+  function evaluateRecommendation(p, totalWars) {
+    const avgStars = p.warsPlayed ? (p.stars / p.warsPlayed).toFixed(1) : '0.0';
+    const lastWarName = state.wars[p.lastWarIndex]?.name || '';
+    const skippedLatest = p.lastWarIndex < totalWars - 1;
+
+    // 1. No atacó en su última guerra -> NO METER
+    if (p.lastAttacks === 0) {
+      let reason = '';
+      if (p.missed >= 2) {
+        reason = `Reincidente: falló en ${lastWarName} y suma ${p.missed} guerras sin atacar (0/2).`;
+      } else if (p.warsPlayed === 1) {
+        reason = skippedLatest
+          ? `No atacó en ${lastWarName} (0/2) y no ha vuelto a jugar.`
+          : `No atacó (0/2) en la única guerra registrada (${lastWarName}).`;
+      } else {
+        reason = `Falló en su última guerra (${lastWarName}), aunque antes había sumado ${p.stars}★.`;
+      }
+      return { level: 'no', label: '❌ No meter', order: 3, reason };
+    }
+
+    // 2. Cumplió en su última guerra, pero tiene advertencia (arrastra falta o hizo solo 1/2)
+    if (p.missed > 0 || p.lastAttacks === 1) {
+      let reason = '';
+      if (p.missed > 0 && p.lastAttacks === 1) {
+        reason = `Atacó en ${lastWarName} pero solo 1/2 (${p.lastStars}★) y arrastra ${p.missed} falta previa.`;
+      } else if (p.missed > 0) {
+        reason = `Se recuperó en ${lastWarName} (${p.lastStars}★, ${p.lastAttacks}/2), pero arrastra ${p.missed} falta previa.`;
+      } else {
+        reason = `Cumplió en ${lastWarName} (${p.lastStars}★), aunque solo usó 1/2 ataques. Promedio ${avgStars}★.`;
+      }
+      return { level: 'warn', label: '⚠️ Evaluar', order: 2, reason };
+    }
+
+    // 3. Cumplió 2/2 en su última guerra y 0 faltas -> METER
+    let reason = '';
+    if (p.warsPlayed >= 2) {
+      reason = `100% cumplimiento (${p.warsPlayed}/${p.warsPlayed} guerras), ${p.totalAttacks}/${p.warsPlayed * 2} ataques y ${avgStars}★ promedio.`;
+    } else if (skippedLatest) {
+      reason = `Cumplió 2/2 en ${lastWarName} (${p.lastStars}★) sin faltas. Disponible para rotar.`;
+    } else {
+      reason = `Cumplió 2/2 en ${lastWarName} (${p.lastStars}★) y no registra faltas.`;
+    }
+    return { level: 'yes', label: '✅ Meter', order: 1, reason };
+  }
+
+  function buildPlayersData() {
+    const map = new Map();
+
+    state.wars.forEach((war, wIndex) => {
+      war.entries.forEach(entry => {
+        const key = normalizeKey(entry.name);
+        const attacks = typeof entry.attacks === 'number' ? entry.attacks : (entry.attacked ? 2 : 0);
+        const stars = Number(entry.stars) || 0;
+
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            name: entry.name.trim(),
+            warsPlayed: 0,
+            missed: 0,
+            stars: 0,
+            totalAttacks: 0,
+            lastAttacks: 0,
+            lastStars: 0,
+            firstWarIndex: wIndex,
+            lastWarIndex: -1,
+            warMap: new Map(),
+            history: []
+          });
+        }
+        const p = map.get(key);
+        p.name = entry.name.trim();
+        p.warsPlayed += 1;
+        if (attacks === 0) p.missed += 1;
+        p.stars += stars;
+        p.totalAttacks += attacks;
+        p.lastAttacks = attacks;
+        p.lastStars = stars;
+        p.lastWarIndex = wIndex;
+        p.warMap.set(wIndex, { attacks, stars });
+        p.history.push({ warName: war.name, attacks, stars });
+      });
+    });
+
+    const totalWars = state.wars.length;
+    return Array.from(map.values()).map(p => {
+      p.narrative = buildNarrative(p.warMap, p.firstWarIndex);
+      p.rec = evaluateRecommendation(p, totalWars);
+      p.avgStars = p.warsPlayed ? p.stars / p.warsPlayed : 0;
+      return p;
+    });
+  }
+
+  function renderPlayers() {
+    const container = document.getElementById('playersList');
+    const query = document.getElementById('searchInput').value.trim().toLowerCase();
+    const sortBy = document.getElementById('sortSelect').value;
+
+    let players = buildPlayersData();
+
+    players = players.filter(p => {
+      const isHidden = state.hidden.includes(p.key);
+      if (currentFilter === 'hidden') return isHidden;
+      if (isHidden) return false;
+      if (currentFilter === 'yes' && p.rec.level !== 'yes') return false;
+      if (currentFilter === 'warn' && p.rec.level !== 'warn') return false;
+      if (currentFilter === 'no' && p.rec.level !== 'no') return false;
+      if (query && !p.name.toLowerCase().includes(query)) return false;
+      return true;
+    });
+
+    players.sort((a, b) => {
+      if (sortBy === 'rec') {
+        if (a.rec.order !== b.rec.order) return a.rec.order - b.rec.order;
+        if (b.stars !== a.stars) return b.stars - a.stars;
+        return b.totalAttacks - a.totalAttacks;
+      }
+      if (sortBy === 'status') {
+        if (b.rec.order !== a.rec.order) return b.rec.order - a.rec.order;
+        if (b.missed !== a.missed) return b.missed - a.missed;
+        return b.stars - a.stars;
+      }
+      if (sortBy === 'stars') return b.stars - a.stars || b.totalAttacks - a.totalAttacks;
+      if (sortBy === 'attacks') return b.totalAttacks - a.totalAttacks || b.stars - a.stars;
+      if (sortBy === 'missed') return b.missed - a.missed || b.warsPlayed - a.warsPlayed;
+      return a.name.localeCompare(b.name);
+    });
+
+    if (!players.length) {
+      container.innerHTML = `<div class="empty">${state.wars.length === 0 ? 'Aún no hay guerras cargadas. Ve a "+ Pegar".' : 'No hay jugadores en este filtro.'}</div>`;
+      return;
+    }
+
+    container.innerHTML = players.map(p => {
+      const isHidden = state.hidden.includes(p.key);
+      const historyHtml = p.history.map(h => {
+        const cls = h.attacks === 0 ? 'bad' : (h.attacks === 1 ? 'warn' : 'ok');
+        const txt = h.attacks === 0 ? '❌ 0/2' : `✅ ${h.stars}★ (${h.attacks}/2)`;
+        return `<span class="h-pill ${cls}">${escapeHtml(h.warName)}: ${txt}</span>`;
+      }).join('');
+
+      const encodedKey = encodeURIComponent(p.key);
+
+      return `
+        <div class="player-card rec-${p.rec.level}">
+          <div class="player-top">
+            <span class="player-name">${escapeHtml(p.name)}</span>
+            <span class="badge badge-${p.rec.level}">${p.rec.label}</span>
+          </div>
+          <div class="rec-reason">${escapeHtml(p.rec.reason)}</div>
+          <div class="narrative-box"><b>Resumen:</b> ${escapeHtml(p.narrative)}</div>
+          <div class="stats-row">
+            <span>Guerras: <b>${p.warsPlayed}</b></span>
+            <span>Ataques: <b>${p.totalAttacks}/${p.warsPlayed * 2}</b></span>
+            <span>Faltas: <b>${p.missed}</b></span>
+            <span>Estrellas: <b class="star-val">${p.stars}★</b></span>
+          </div>
+          <div class="history-row">${historyHtml}</div>
+          <div class="player-actions">
+            <button class="btn btn-sm" onclick="toggleHide(decodeURIComponent('${encodedKey}'))">
+              ${isHidden ? 'Restaurar jugador' : 'Ocultar / Expulsado'}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function getCWLRanking() {
+    const onlyActive = document.getElementById('cwlOnlyActive').checked;
+    const sortMode = document.getElementById('cwlSort').value;
+
+    let players = buildPlayersData().filter(p => !state.hidden.includes(p.key));
+    if (onlyActive) {
+      players = players.filter(p => p.lastAttacks > 0);
+    }
+
+    players.sort((a, b) => {
+      if (sortMode === 'attacks_stars') {
+        if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
+        if (b.stars !== a.stars) return b.stars - a.stars;
+        return a.missed - b.missed;
+      }
+      if (sortMode === 'avg_stars') {
+        if (b.avgStars !== a.avgStars) return b.avgStars - a.avgStars;
+        if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
+        return a.missed - b.missed;
+      }
+      // default: stars_attacks
+      if (b.stars !== a.stars) return b.stars - a.stars;
+      if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
+      return a.missed - b.missed;
+    });
+
+    return players;
+  }
+
+  function renderCWL() {
+    const tbody = document.getElementById('cwlTableBody');
+    const cutoff = parseInt(document.getElementById('cwlSize').value, 10) || 15;
+    const players = getCWLRanking();
+
+    if (!players.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty">No hay datos suficientes aún.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = players.map((p, idx) => {
+      const rank = idx + 1;
+      const isCutoff = rank === cutoff && players.length > cutoff;
+      const isBench = rank > cutoff;
+      const rowCls = `${isCutoff ? 'cutoff-row' : ''} ${isBench ? 'bench-row' : ''}`.trim();
+
+      return `
+        <tr class="${rowCls}">
+          <td class="num"><span class="rank-badge ${rank <= cutoff ? 'rank-top' : ''}">${rank}</span></td>
+          <td><span class="dot dot-${p.rec.level}"></span><b>${escapeHtml(p.name)}</b></td>
+          <td class="num star-val"><b>${p.stars}★</b></td>
+          <td class="num">${p.totalAttacks}/${p.warsPlayed * 2}</td>
+          <td class="num">${p.warsPlayed}</td>
+          <td class="num">${p.missed}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function copyCWL() {
+    const cutoff = parseInt(document.getElementById('cwlSize').value, 10) || 15;
+    const players = getCWLRanking().slice(0, cutoff);
+    if (!players.length) return showToast('No hay jugadores para copiar');
+    const text = players.map(p => p.name).join(', ');
+    copyToClipboard(text, `Copiados ${players.length} clasificados`);
+  }
+
+  function toggleHide(key) {
+    const idx = state.hidden.indexOf(key);
+    if (idx === -1) {
+      state.hidden.push(key);
+      showToast('Jugador ocultado');
+    } else {
+      state.hidden.splice(idx, 1);
+      showToast('Jugador restaurado');
+    }
+    saveState();
+    renderPlayers();
+  }
+
+  function copyList(mode) {
+    if (!state.wars.length) return showToast('No hay guerras registradas');
+    const players = buildPlayersData().filter(p => !state.hidden.includes(p.key));
+    const lastIdx = state.wars.length - 1;
+
+    let list = [];
+    if (mode === 'rec') {
+      list = players
+        .filter(p => p.rec.level === 'yes' || p.rec.level === 'warn')
+        .sort((a, b) => a.rec.order - b.rec.order || b.stars - a.stars)
+        .map(p => p.name);
+    } else if (mode === 'last_no') {
+      list = players.filter(p => p.lastWarIndex === lastIdx && p.lastAttacks === 0).map(p => p.name);
+    } else {
+      list = players.filter(p => p.lastAttacks === 0).map(p => p.name);
+    }
+
+    if (!list.length) return showToast('Lista vacía');
+    copyToClipboard(list.join(', '), `Copiados ${list.length} jugadores`);
+  }
+
+  function copyToClipboard(text, successMsg) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast(successMsg);
+    }).catch(() => {
+      prompt('Copia los nombres:', text);
+    });
+  }
+
+  function importWar() {
+    const raw = document.getElementById('importText').value.trim();
+    if (!raw) return showToast('Pega el texto primero');
+
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let warName = document.getElementById('warNameInput').value.trim();
+    const entries = [];
+
+    for (const line of lines) {
+      if (line.startsWith('#')) {
+        if (!warName) warName = line.replace(/^#+\s*/, '').trim();
+        continue;
+      }
+      const parts = line.split('|').map(s => s.trim());
+      if (parts.length < 2) continue;
+      const name = parts[0];
+      const rawAtq = parts[1].toLowerCase();
+      let attacks = parseInt(rawAtq, 10);
+      if (isNaN(attacks)) {
+        attacks = (rawAtq === 'si' || rawAtq === '✅') ? 2 : 0;
+      }
+      attacks = Math.max(0, Math.min(2, attacks));
+      const stars = parseInt(parts[2] || '0', 10) || 0;
+      if (name) entries.push({ name, attacks, stars });
+    }
+
+    if (!entries.length) return showToast('No se detectaron jugadores válidos');
+    if (!warName) warName = 'G' + (state.wars.length + 1);
+
+    state.wars.push({
+      id: Date.now(),
+      name: warName,
+      date: new Date().toLocaleDateString('es-CL'),
+      entries
+    });
+
+    saveState();
+    document.getElementById('importText').value = '';
+    document.getElementById('warNameInput').value = '';
+    showToast(`${warName} guardada (${entries.length} jugadores)`);
+    switchTab('players', document.querySelectorAll('.tab-btn')[0]);
+  }
+
+  function renderWars() {
+    const container = document.getElementById('warsList');
+    if (!state.wars.length) {
+      container.innerHTML = '<div class="empty">No hay guerras guardadas.</div>';
+      return;
+    }
+
+    container.innerHTML = state.wars.map((w, idx) => {
+      const missed = w.entries.filter(e => (e.attacks ?? (e.attacked ? 2 : 0)) === 0).length;
+      const totalAtq = w.entries.reduce((acc, e) => acc + (e.attacks ?? (e.attacked ? 2 : 0)), 0);
+      const totalStars = w.entries.reduce((acc, e) => acc + (Number(e.stars) || 0), 0);
+      return `
+        <div class="war-item">
+          <div>
+            <b>${escapeHtml(w.name)}</b>
+            <div class="war-meta">${w.date} · ${w.entries.length} jug. · ${totalAtq} atq · ${missed} sin atacar · ${totalStars}★</div>
+          </div>
+          <button class="btn btn-sm btn-red" onclick="deleteWar(${idx})">Eliminar</button>
+        </div>
+      `;
+    }).reverse().join('');
+  }
+
+  function deleteWar(idx) {
+    if (!confirm(`¿Eliminar ${state.wars[idx].name}?`)) return;
+    state.wars.splice(idx, 1);
+    saveState();
+    renderWars();
+    showToast('Guerra eliminada');
+  }
+
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `coc-guerras-backup-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+  }
+
+  function importBackup(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = JSON.parse(e.target.result);
+        if (!Array.isArray(data.wars)) throw new Error();
+        state = { wars: data.wars, hidden: data.hidden || [] };
+        saveState();
+        renderWars();
+        showToast('Respaldo restaurado');
+      } catch {
+        showToast('Archivo JSON inválido');
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+  }
+
+  updateHeader();
+  renderPlayers();
+</script>
+</body>
+</html>
