@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Control de Guerras CoC</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <meta name="theme-color" content="#0d0f12">
   <style>
     :root {
       --bg: #0d0f12;
@@ -498,7 +502,6 @@
         const parsed = JSON.parse(raw);
         return { wars: parsed.wars || [], hidden: parsed.hidden || [] };
       }
-      // Migración automática si tenías datos en v1
       const oldRaw = localStorage.getItem(OLD_KEY);
       if (oldRaw) {
         const parsed = JSON.parse(oldRaw);
@@ -600,7 +603,6 @@
     const lastWarName = state.wars[p.lastWarIndex]?.name || '';
     const skippedLatest = p.lastWarIndex < totalWars - 1;
 
-    // 1. No atacó en su última guerra -> NO METER
     if (p.lastAttacks === 0) {
       let reason = '';
       if (p.missed >= 2) {
@@ -615,7 +617,6 @@
       return { level: 'no', label: '❌ No meter', order: 3, reason };
     }
 
-    // 2. Cumplió en su última guerra, pero tiene advertencia (arrastra falta o hizo solo 1/2)
     if (p.missed > 0 || p.lastAttacks === 1) {
       let reason = '';
       if (p.missed > 0 && p.lastAttacks === 1) {
@@ -628,7 +629,6 @@
       return { level: 'warn', label: '⚠️ Evaluar', order: 2, reason };
     }
 
-    // 3. Cumplió 2/2 en su última guerra y 0 faltas -> METER
     let reason = '';
     if (p.warsPlayed >= 2) {
       reason = `100% cumplimiento (${p.warsPlayed}/${p.warsPlayed} guerras), ${p.totalAttacks}/${p.warsPlayed * 2} ataques y ${avgStars}★ promedio.`;
@@ -783,7 +783,6 @@
         if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
         return a.missed - b.missed;
       }
-      // default: stars_attacks
       if (b.stars !== a.stars) return b.stars - a.stars;
       if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
       return a.missed - b.missed;
@@ -975,6 +974,12 @@
 
   updateHeader();
   renderPlayers();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 </script>
 </body>
 </html>
