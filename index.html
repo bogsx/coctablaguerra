@@ -212,7 +212,7 @@
 
     .stats-row {
       display: flex;
-      gap: 12px;
+      gap: 11px;
       font-size: 0.78rem;
       color: var(--muted);
       margin-bottom: 8px;
@@ -221,6 +221,7 @@
 
     .stats-row b { color: var(--text); }
     .star-val { color: var(--gold) !important; }
+    .dest-val { color: #93c5fd !important; }
 
     .history-row {
       display: flex;
@@ -266,22 +267,22 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.82rem;
+      font-size: 0.81rem;
     }
 
     th {
       text-align: left;
-      padding: 10px 8px;
+      padding: 10px 7px;
       color: var(--muted);
       font-weight: 600;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       border-bottom: 1px solid var(--border);
       background: var(--surface-2);
       white-space: nowrap;
     }
 
     td {
-      padding: 9px 8px;
+      padding: 9px 7px;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
     }
@@ -315,7 +316,7 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      margin-right: 6px;
+      margin-right: 5px;
     }
 
     .dot-yes { background: var(--green); }
@@ -437,7 +438,8 @@
       <select id="sortSelect" onchange="renderPlayers()">
         <option value="rec">Ordenar: Recomendados primero</option>
         <option value="status">Ordenar: Inactivos primero</option>
-        <option value="stars">Ordenar: Más estrellas</option>
+        <option value="stars">Ordenar: Más estrellas + %</option>
+        <option value="destruction">Ordenar: Más % destrucción</option>
         <option value="attacks">Ordenar: Más ataques</option>
         <option value="missed">Ordenar: Más faltas (0/2)</option>
         <option value="name">Ordenar: Alfabético</option>
@@ -456,9 +458,10 @@
           <option value="30">Corte Liga: Top 30</option>
         </select>
         <select id="cwlSort" onchange="renderCWL()">
-          <option value="stars_attacks">Orden: Estrellas + Ataques</option>
-          <option value="attacks_stars">Orden: Ataques + Estrellas</option>
-          <option value="avg_stars">Orden: Promedio ★ / Guerra</option>
+          <option value="stars_dest">Orden: ★ + % Destrucción</option>
+          <option value="avg_stars">Orden: Promedio ★ + % / G</option>
+          <option value="attacks_stars">Orden: Atq + ★ + %</option>
+          <option value="dest_stars">Orden: % Destrucción + ★</option>
         </select>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -477,6 +480,7 @@
             <th class="num">#</th>
             <th>Jugador</th>
             <th class="num">★</th>
+            <th class="num">%</th>
             <th class="num">Atq</th>
             <th class="num">G</th>
             <th class="num">Faltas</th>
@@ -486,8 +490,8 @@
       </table>
     </div>
     <div class="helper" style="margin-top:8px;">
-      • La línea dorada marca el corte de titulares para Liga.<br>
-      • <b>Atq</b> muestra ataques realizados sobre ataques disponibles (2 por guerra).
+      • <b>%</b> suma la destrucción de ambos ataques por guerra (máx. 200% por guerra) y desempata las estrellas.<br>
+      • La línea dorada marca el corte de titulares para Liga.
     </div>
   </div>
 
@@ -513,10 +517,10 @@
       <input type="text" id="warNameInput" placeholder="Ej: G3 (si lo dejas vacío se numera solo)" style="margin-bottom:12px;">
 
       <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:6px;">Pega el texto de la guerra aquí</label>
-      <textarea id="importText" placeholder="# G3&#10;Topo | 2 | 4&#10;Eli | 1 | 2&#10;GelaspumperPsyX | 0 | 0"></textarea>
+      <textarea id="importText" placeholder="# G3&#10;Topo | 2 | 4 | 185&#10;Eli | 1 | 2 | 82&#10;GelaspumperPsyX | 0 | 0 | 0"></textarea>
       <div class="helper">
-        Formato por línea: <b>Nombre | Ataques (0, 1 o 2) | Estrellas</b><br>
-        • <b>2</b> = hizo ambos ataques &nbsp;|&nbsp; <b>1</b> = hizo 1/2 (cuenta como válido) &nbsp;|&nbsp; <b>0</b> = sin atacar (falta).<br>
+        Formato por línea: <b>Nombre | Ataques (0, 1 o 2) | Estrellas | % Destrucción</b><br>
+        • <b>% Destrucción</b> = suma del % de ambos ataques en esa guerra (ej: 100% + 85% = <b>185</b>).<br>
         • Si la primera línea empieza con <b>#</b>, se usa como título de la guerra.
       </div>
       <button class="btn btn-primary" style="width:100%;" onclick="importWar()">Guardar Guerra</button>
@@ -556,7 +560,7 @@
     {
       id: 'remind_cwl',
       title: '⚔️ Recordatorio de ataque + Liga',
-      text: '¡Recuerden hacer sus ataques de guerra! Llevamos conteo de ataques y estrellas de cada guerra para el ranking de clasificación a la Liga de Clanes.'
+      text: '¡Recuerden hacer sus ataques de guerra! Llevamos conteo de ataques, estrellas y % de destrucción de cada guerra para el ranking de clasificación a la Liga de Clanes.'
     },
     {
       id: 'bench_0',
@@ -571,12 +575,12 @@
     {
       id: 'last_hours',
       title: '⏰ Últimas horas de guerra',
-      text: '¡Quedan pocas horas para cerrar la guerra! Revisen si les faltan ataques, cada estrella suma para entrar a la Liga de Clanes.'
+      text: '¡Quedan pocas horas para cerrar la guerra! Revisen si les faltan ataques, cada estrella y % de destrucción suma para entrar a la Liga de Clanes.'
     },
     {
       id: 'welcome',
       title: '👋 Bienvenida al clan',
-      text: '¡Bienvenido al clan! Aquí somos activos: dona y pide tropas, mantén tu escudo actualizado y recuerda que llevamos ranking de ataques y estrellas para la Liga.'
+      text: '¡Bienvenido al clan! Aquí somos activos: dona y pide tropas, mantén tu escudo actualizado y recuerda que llevamos ranking de ataques, estrellas y % para la Liga.'
     }
   ];
 
@@ -602,7 +606,8 @@
           entries: (w.entries || []).map(e => ({
             name: e.name,
             attacks: typeof e.attacks === 'number' ? e.attacks : (e.attacked ? 2 : 0),
-            stars: Number(e.stars) || 0
+            stars: Number(e.stars) || 0,
+            destruction: Number(e.destruction) || 0
           }))
         }));
         return { wars: migratedWars, hidden: parsed.hidden || [], messages: structuredClone(DEFAULT_MESSAGES) };
@@ -669,17 +674,18 @@
       } else {
         const atq = entry.attacks;
         const st = entry.stars;
+        const destTxt = entry.destruction ? ` · ${entry.destruction}%` : '';
         if (prevAbsent) {
           if (atq === 0) {
             parts.push(`volvió en ${warName} y no atacó`);
           } else {
-            parts.push(`volvió en ${warName} y atacó (${st}★, ${atq}/2)`);
+            parts.push(`volvió en ${warName} y atacó (${st}★${destTxt}, ${atq}/2)`);
           }
         } else {
           if (atq === 0) {
             parts.push(`no atacó en ${warName}`);
           } else {
-            parts.push(`atacó en ${warName} (${st}★, ${atq}/2)`);
+            parts.push(`atacó en ${warName} (${st}★${destTxt}, ${atq}/2)`);
           }
         }
         prevAbsent = false;
@@ -705,7 +711,7 @@
           ? `No atacó en ${lastWarName} (0/2) y no ha vuelto a jugar.`
           : `No atacó (0/2) en la única guerra registrada (${lastWarName}).`;
       } else {
-        reason = `Falló en su última guerra (${lastWarName}), aunque antes había sumado ${p.stars}★.`;
+        reason = `Falló en su última guerra (${lastWarName}), aunque antes había sumado ${p.stars}★ (${p.totalDestruction}%).`;
       }
       return { level: 'no', label: '❌ No meter', order: 3, reason };
     }
@@ -713,22 +719,22 @@
     if (p.missed > 0 || p.lastAttacks === 1) {
       let reason = '';
       if (p.missed > 0 && p.lastAttacks === 1) {
-        reason = `Atacó en ${lastWarName} pero solo 1/2 (${p.lastStars}★) y arrastra ${p.missed} falta previa.`;
+        reason = `Atacó en ${lastWarName} pero solo 1/2 (${p.lastStars}★, ${p.lastDestruction}%) y arrastra ${p.missed} falta previa.`;
       } else if (p.missed > 0) {
-        reason = `Se recuperó en ${lastWarName} (${p.lastStars}★, ${p.lastAttacks}/2), pero arrastra ${p.missed} falta previa.`;
+        reason = `Se recuperó en ${lastWarName} (${p.lastStars}★, ${p.lastDestruction}%, ${p.lastAttacks}/2), pero arrastra ${p.missed} falta previa.`;
       } else {
-        reason = `Cumplió en ${lastWarName} (${p.lastStars}★), aunque solo usó 1/2 ataques. Promedio ${avgStars}★.`;
+        reason = `Cumplió en ${lastWarName} (${p.lastStars}★, ${p.lastDestruction}%), aunque solo usó 1/2 ataques. Promedio ${avgStars}★.`;
       }
       return { level: 'warn', label: '⚠️ Evaluar', order: 2, reason };
     }
 
     let reason = '';
     if (p.warsPlayed >= 2) {
-      reason = `100% cumplimiento (${p.warsPlayed}/${p.warsPlayed} guerras), ${p.totalAttacks}/${p.warsPlayed * 2} ataques y ${avgStars}★ promedio.`;
+      reason = `100% cumplimiento (${p.warsPlayed}/${p.warsPlayed} guerras), ${p.totalAttacks}/${p.warsPlayed * 2} ataques, ${avgStars}★ prom. y ${p.totalDestruction}% dest.`;
     } else if (skippedLatest) {
-      reason = `Cumplió 2/2 en ${lastWarName} (${p.lastStars}★) sin faltas. Disponible para rotar.`;
+      reason = `Cumplió 2/2 en ${lastWarName} (${p.lastStars}★, ${p.lastDestruction}%) sin faltas. Disponible para rotar.`;
     } else {
-      reason = `Cumplió 2/2 en ${lastWarName} (${p.lastStars}★) y no registra faltas.`;
+      reason = `Cumplió 2/2 en ${lastWarName} (${p.lastStars}★, ${p.lastDestruction}%) y no registra faltas.`;
     }
     return { level: 'yes', label: '✅ Meter', order: 1, reason };
   }
@@ -741,6 +747,7 @@
         const key = normalizeKey(entry.name);
         const attacks = typeof entry.attacks === 'number' ? entry.attacks : (entry.attacked ? 2 : 0);
         const stars = Number(entry.stars) || 0;
+        const destruction = Number(entry.destruction) || 0;
 
         if (!map.has(key)) {
           map.set(key, {
@@ -749,9 +756,11 @@
             warsPlayed: 0,
             missed: 0,
             stars: 0,
+            totalDestruction: 0,
             totalAttacks: 0,
             lastAttacks: 0,
             lastStars: 0,
+            lastDestruction: 0,
             firstWarIndex: wIndex,
             lastWarIndex: -1,
             warMap: new Map(),
@@ -763,12 +772,14 @@
         p.warsPlayed += 1;
         if (attacks === 0) p.missed += 1;
         p.stars += stars;
+        p.totalDestruction += destruction;
         p.totalAttacks += attacks;
         p.lastAttacks = attacks;
         p.lastStars = stars;
+        p.lastDestruction = destruction;
         p.lastWarIndex = wIndex;
-        p.warMap.set(wIndex, { attacks, stars });
-        p.history.push({ warName: war.name, attacks, stars });
+        p.warMap.set(wIndex, { attacks, stars, destruction });
+        p.history.push({ warName: war.name, attacks, stars, destruction });
       });
     });
 
@@ -777,6 +788,7 @@
       p.narrative = buildNarrative(p.warMap, p.firstWarIndex);
       p.rec = evaluateRecommendation(p, totalWars);
       p.avgStars = p.warsPlayed ? p.stars / p.warsPlayed : 0;
+      p.avgDestruction = p.warsPlayed ? p.totalDestruction / p.warsPlayed : 0;
       return p;
     });
   }
@@ -803,6 +815,7 @@
       if (sortBy === 'rec') {
         if (a.rec.order !== b.rec.order) return a.rec.order - b.rec.order;
         if (b.stars !== a.stars) return b.stars - a.stars;
+        if (b.totalDestruction !== a.totalDestruction) return b.totalDestruction - a.totalDestruction;
         return b.totalAttacks - a.totalAttacks;
       }
       if (sortBy === 'status') {
@@ -810,8 +823,9 @@
         if (b.missed !== a.missed) return b.missed - a.missed;
         return b.stars - a.stars;
       }
-      if (sortBy === 'stars') return b.stars - a.stars || b.totalAttacks - a.totalAttacks;
-      if (sortBy === 'attacks') return b.totalAttacks - a.totalAttacks || b.stars - a.stars;
+      if (sortBy === 'stars') return b.stars - a.stars || b.totalDestruction - a.totalDestruction || b.totalAttacks - a.totalAttacks;
+      if (sortBy === 'destruction') return b.totalDestruction - a.totalDestruction || b.stars - a.stars;
+      if (sortBy === 'attacks') return b.totalAttacks - a.totalAttacks || b.stars - a.stars || b.totalDestruction - a.totalDestruction;
       if (sortBy === 'missed') return b.missed - a.missed || b.warsPlayed - a.warsPlayed;
       return a.name.localeCompare(b.name);
     });
@@ -825,7 +839,8 @@
       const isHidden = state.hidden.includes(p.key);
       const historyHtml = p.history.map(h => {
         const cls = h.attacks === 0 ? 'bad' : (h.attacks === 1 ? 'warn' : 'ok');
-        const txt = h.attacks === 0 ? '❌ 0/2' : `✅ ${h.stars}★ (${h.attacks}/2)`;
+        const destStr = h.destruction ? ` · ${h.destruction}%` : '';
+        const txt = h.attacks === 0 ? '❌ 0/2' : `✅ ${h.stars}★${destStr} (${h.attacks}/2)`;
         return `<span class="h-pill ${cls}">${escapeHtml(h.warName)}: ${txt}</span>`;
       }).join('');
 
@@ -844,6 +859,7 @@
             <span>Ataques: <b>${p.totalAttacks}/${p.warsPlayed * 2}</b></span>
             <span>Faltas: <b>${p.missed}</b></span>
             <span>Estrellas: <b class="star-val">${p.stars}★</b></span>
+            <span>Dest.: <b class="dest-val">${p.totalDestruction}%</b></span>
           </div>
           <div class="history-row">${historyHtml}</div>
           <div class="player-actions">
@@ -869,14 +885,23 @@
       if (sortMode === 'attacks_stars') {
         if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
         if (b.stars !== a.stars) return b.stars - a.stars;
+        if (b.totalDestruction !== a.totalDestruction) return b.totalDestruction - a.totalDestruction;
         return a.missed - b.missed;
       }
       if (sortMode === 'avg_stars') {
-        if (b.avgStars !== a.avgStars) return b.avgStars - a.avgStars;
+        if (Math.abs(b.avgStars - a.avgStars) > 0.001) return b.avgStars - a.avgStars;
+        if (Math.abs(b.avgDestruction - a.avgDestruction) > 0.001) return b.avgDestruction - a.avgDestruction;
         if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
         return a.missed - b.missed;
       }
+      if (sortMode === 'dest_stars') {
+        if (b.totalDestruction !== a.totalDestruction) return b.totalDestruction - a.totalDestruction;
+        if (b.stars !== a.stars) return b.stars - a.stars;
+        return b.totalAttacks - a.totalAttacks;
+      }
+      // default: stars_dest (Estrellas + % Destrucción)
       if (b.stars !== a.stars) return b.stars - a.stars;
+      if (b.totalDestruction !== a.totalDestruction) return b.totalDestruction - a.totalDestruction;
       if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
       return a.missed - b.missed;
     });
@@ -890,7 +915,7 @@
     const players = getCWLRanking();
 
     if (!players.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty">No hay datos suficientes aún.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="empty">No hay datos suficientes aún.</td></tr>`;
       return;
     }
 
@@ -905,6 +930,7 @@
           <td class="num"><span class="rank-badge ${rank <= cutoff ? 'rank-top' : ''}">${rank}</span></td>
           <td><span class="dot dot-${p.rec.level}"></span><b>${escapeHtml(p.name)}</b></td>
           <td class="num star-val"><b>${p.stars}★</b></td>
+          <td class="num dest-val">${p.totalDestruction}%</td>
           <td class="num">${p.totalAttacks}/${p.warsPlayed * 2}</td>
           <td class="num">${p.warsPlayed}</td>
           <td class="num">${p.missed}</td>
@@ -1008,7 +1034,7 @@
     if (mode === 'rec') {
       list = players
         .filter(p => p.rec.level === 'yes' || p.rec.level === 'warn')
-        .sort((a, b) => a.rec.order - b.rec.order || b.stars - a.stars)
+        .sort((a, b) => a.rec.order - b.rec.order || b.stars - a.stars || b.totalDestruction - a.totalDestruction)
         .map(p => p.name);
     } else if (mode === 'last_no') {
       list = players.filter(p => p.lastWarIndex === lastIdx && p.lastAttacks === 0).map(p => p.name);
@@ -1051,7 +1077,9 @@
       }
       attacks = Math.max(0, Math.min(2, attacks));
       const stars = parseInt(parts[2] || '0', 10) || 0;
-      if (name) entries.push({ name, attacks, stars });
+      const rawDest = (parts[3] || '0').replace('%', '').trim();
+      const destruction = parseInt(rawDest, 10) || 0;
+      if (name) entries.push({ name, attacks, stars, destruction });
     }
 
     if (!entries.length) return showToast('No se detectaron jugadores válidos');
@@ -1082,11 +1110,12 @@
       const missed = w.entries.filter(e => (e.attacks ?? (e.attacked ? 2 : 0)) === 0).length;
       const totalAtq = w.entries.reduce((acc, e) => acc + (e.attacks ?? (e.attacked ? 2 : 0)), 0);
       const totalStars = w.entries.reduce((acc, e) => acc + (Number(e.stars) || 0), 0);
+      const totalDest = w.entries.reduce((acc, e) => acc + (Number(e.destruction) || 0), 0);
       return `
         <div class="war-item">
           <div>
             <b>${escapeHtml(w.name)}</b>
-            <div class="war-meta">${w.date} · ${w.entries.length} jug. · ${totalAtq} atq · ${missed} sin atacar · ${totalStars}★</div>
+            <div class="war-meta">${w.date} · ${w.entries.length} jug. · ${totalAtq} atq · ${missed} sin atacar · ${totalStars}★ · ${totalDest}%</div>
           </div>
           <button class="btn btn-sm btn-red" onclick="deleteWar(${idx})">Eliminar</button>
         </div>
