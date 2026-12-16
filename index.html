@@ -55,8 +55,8 @@
 
     .tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 5px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
       background: var(--surface);
       padding: 5px;
       border-radius: 12px;
@@ -68,11 +68,12 @@
       background: transparent;
       color: var(--muted);
       border: none;
-      padding: 9px 4px;
+      padding: 9px 2px;
       border-radius: 8px;
-      font-size: 0.8rem;
+      font-size: 0.74rem;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     .tab-btn.active { background: var(--surface-2); color: var(--text); }
@@ -321,7 +322,44 @@
     .dot-warn { background: var(--yellow); }
     .dot-no { background: var(--red); }
 
-    textarea {
+    /* MENSAJES */
+    .msg-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .msg-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .msg-title { font-weight: 700; font-size: 0.9rem; }
+
+    .msg-textarea {
+      min-height: 76px;
+      font-family: inherit;
+      font-size: 0.84rem;
+      line-height: 1.4;
+      background: var(--surface-2);
+      margin-bottom: 8px;
+    }
+
+    .msg-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .char-count { font-size: 0.72rem; color: var(--muted); }
+
+    textarea#importText {
       min-height: 220px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.82rem;
@@ -374,6 +412,7 @@
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('players', this)">Jugadores</button>
     <button class="tab-btn" onclick="switchTab('cwl', this)">🏆 Liga</button>
+    <button class="tab-btn" onclick="switchTab('messages', this)">💬 Msj</button>
     <button class="tab-btn" onclick="switchTab('import', this)">+ Pegar</button>
     <button class="tab-btn" onclick="switchTab('wars', this)">Historial</button>
   </div>
@@ -452,6 +491,21 @@
     </div>
   </div>
 
+  <!-- VISTA MENSAJES -->
+  <div id="view-messages" class="view">
+    <div id="messagesList"></div>
+
+    <div class="card">
+      <h3 style="font-size:0.9rem;margin-bottom:8px;">+ Agregar mensaje personalizado</h3>
+      <input type="text" id="newMsgTitle" placeholder="Título (ej: Aviso Juegos del Clan)" style="margin-bottom:8px;">
+      <textarea id="newMsgText" class="msg-textarea" placeholder="Escribe el mensaje aquí..."></textarea>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="addCustomMessage()">Guardar mensaje</button>
+        <button class="btn" onclick="resetDefaultMessages()">Restaurar base</button>
+      </div>
+    </div>
+  </div>
+
   <!-- VISTA IMPORTAR -->
   <div id="view-import" class="view">
     <div class="card">
@@ -492,6 +546,40 @@
 <script>
   const STORAGE_KEY = 'coc_war_tracker_v2';
   const OLD_KEY = 'coc_war_tracker_v1';
+
+  const DEFAULT_MESSAGES = [
+    {
+      id: 'kick_3d',
+      title: '🚫 Expulsión (+3 días inactivo)',
+      text: 'Fuiste expulsado por superar los 3 días de inactividad. Cuando vuelvas a jugar activo, las puertas del clan quedan abiertas. ¡Éxito!'
+    },
+    {
+      id: 'remind_cwl',
+      title: '⚔️ Recordatorio de ataque + Liga',
+      text: '¡Recuerden hacer sus ataques de guerra! Llevamos conteo de ataques y estrellas de cada guerra para el ranking de clasificación a la Liga de Clanes.'
+    },
+    {
+      id: 'bench_0',
+      title: '📋 Aviso de banca (0/2 en guerra)',
+      text: 'Quienes quedaron en 0/2 en esta guerra descansan en la próxima rotación. Si no pueden atacar, recuerden poner su escudo en rojo.'
+    },
+    {
+      id: 'shield_pref',
+      title: '🛡️ Escudo rojo / verde',
+      text: 'Actualicen su preferencia antes de buscar guerra: VERDE si pueden atacar, ROJO si mejoran héroes o están sin tiempo. Así evitamos faltas en el registro.'
+    },
+    {
+      id: 'last_hours',
+      title: '⏰ Últimas horas de guerra',
+      text: '¡Quedan pocas horas para cerrar la guerra! Revisen si les faltan ataques, cada estrella suma para entrar a la Liga de Clanes.'
+    },
+    {
+      id: 'welcome',
+      title: '👋 Bienvenida al clan',
+      text: '¡Bienvenido al clan! Aquí somos activos: dona y pide tropas, mantén tu escudo actualizado y recuerda que llevamos ranking de ataques y estrellas para la Liga.'
+    }
+  ];
+
   let state = loadState();
   let currentFilter = 'all';
 
@@ -500,7 +588,11 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        return { wars: parsed.wars || [], hidden: parsed.hidden || [] };
+        return {
+          wars: parsed.wars || [],
+          hidden: parsed.hidden || [],
+          messages: Array.isArray(parsed.messages) && parsed.messages.length ? parsed.messages : structuredClone(DEFAULT_MESSAGES)
+        };
       }
       const oldRaw = localStorage.getItem(OLD_KEY);
       if (oldRaw) {
@@ -513,10 +605,10 @@
             stars: Number(e.stars) || 0
           }))
         }));
-        return { wars: migratedWars, hidden: parsed.hidden || [] };
+        return { wars: migratedWars, hidden: parsed.hidden || [], messages: structuredClone(DEFAULT_MESSAGES) };
       }
     } catch (e) {}
-    return { wars: [], hidden: [] };
+    return { wars: [], hidden: [], messages: structuredClone(DEFAULT_MESSAGES) };
   }
 
   function saveState() {
@@ -552,6 +644,7 @@
     document.getElementById('view-' + tab).classList.add('active');
     if (tab === 'players') renderPlayers();
     if (tab === 'cwl') renderCWL();
+    if (tab === 'messages') renderMessages();
     if (tab === 'wars') renderWars();
   }
 
@@ -828,6 +921,71 @@
     copyToClipboard(text, `Copiados ${players.length} clasificados`);
   }
 
+  /* MENSAJES */
+  function renderMessages() {
+    const container = document.getElementById('messagesList');
+    if (!state.messages.length) {
+      container.innerHTML = '<div class="empty">No hay mensajes guardados.</div>';
+      return;
+    }
+
+    container.innerHTML = state.messages.map((m, idx) => `
+      <div class="msg-card">
+        <div class="msg-header">
+          <span class="msg-title">${escapeHtml(m.title)}</span>
+          <button class="btn btn-sm btn-red" onclick="deleteMessage(${idx})">✕</button>
+        </div>
+        <textarea class="msg-textarea" oninput="updateMessageText(${idx}, this)">${escapeHtml(m.text)}</textarea>
+        <div class="msg-footer">
+          <span class="char-count" id="char-${idx}">${m.text.length} caracteres</span>
+          <button class="btn btn-primary btn-sm" onclick="copyMessage(${idx})">📋 Copiar mensaje</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function updateMessageText(idx, el) {
+    state.messages[idx].text = el.value;
+    const counter = document.getElementById(`char-${idx}`);
+    if (counter) counter.textContent = `${el.value.length} caracteres`;
+    saveState();
+  }
+
+  function copyMessage(idx) {
+    const text = state.messages[idx]?.text?.trim();
+    if (!text) return showToast('Mensaje vacío');
+    copyToClipboard(text, 'Mensaje copiado');
+  }
+
+  function addCustomMessage() {
+    const title = document.getElementById('newMsgTitle').value.trim();
+    const text = document.getElementById('newMsgText').value.trim();
+    if (!title || !text) return showToast('Completa título y mensaje');
+
+    state.messages.push({ id: 'custom_' + Date.now(), title, text });
+    saveState();
+    document.getElementById('newMsgTitle').value = '';
+    document.getElementById('newMsgText').value = '';
+    renderMessages();
+    showToast('Mensaje agregado');
+  }
+
+  function deleteMessage(idx) {
+    if (!confirm(`¿Eliminar "${state.messages[idx].title}"?`)) return;
+    state.messages.splice(idx, 1);
+    saveState();
+    renderMessages();
+    showToast('Mensaje eliminado');
+  }
+
+  function resetDefaultMessages() {
+    if (!confirm('¿Restaurar los mensajes base?')) return;
+    state.messages = structuredClone(DEFAULT_MESSAGES);
+    saveState();
+    renderMessages();
+    showToast('Mensajes restaurados');
+  }
+
   function toggleHide(key) {
     const idx = state.hidden.indexOf(key);
     if (idx === -1) {
@@ -866,7 +1024,7 @@
     navigator.clipboard.writeText(text).then(() => {
       showToast(successMsg);
     }).catch(() => {
-      prompt('Copia los nombres:', text);
+      prompt('Copia el texto:', text);
     });
   }
 
@@ -960,7 +1118,11 @@
       try {
         const data = JSON.parse(e.target.result);
         if (!Array.isArray(data.wars)) throw new Error();
-        state = { wars: data.wars, hidden: data.hidden || [] };
+        state = {
+          wars: data.wars,
+          hidden: data.hidden || [],
+          messages: Array.isArray(data.messages) && data.messages.length ? data.messages : structuredClone(DEFAULT_MESSAGES)
+        };
         saveState();
         renderWars();
         showToast('Respaldo restaurado');
