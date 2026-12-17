@@ -89,9 +89,62 @@
       margin-bottom: 12px;
     }
 
+    /* APARTADO SIN ATACAR EN LA ÚLTIMA GUERRA */
+    .missed-box {
+      background: var(--surface);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-left: 4px solid var(--red);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .missed-box.all-ok {
+      border-color: rgba(34, 197, 94, 0.35);
+      border-left-color: var(--green);
+    }
+
+    .missed-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .missed-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #fca5a5;
+    }
+
+    .missed-box.all-ok .missed-title {
+      color: #86efac;
+      margin-bottom: 0;
+    }
+
+    .missed-names {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.84rem;
+      color: var(--text);
+      line-height: 1.45;
+      margin-bottom: 9px;
+      word-break: break-word;
+      user-select: all;
+    }
+
+    .missed-actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+    }
+
     .copy-actions {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: 1fr 1fr;
       gap: 6px;
       margin-bottom: 12px;
     }
@@ -420,10 +473,11 @@
 
   <!-- VISTA JUGADORES -->
   <div id="view-players" class="view active">
+    <div id="lastMissedBox"></div>
+
     <div class="copy-actions">
-      <button class="btn btn-green" onclick="copyList('rec')">📋 Sí meter</button>
-      <button class="btn btn-red" onclick="copyList('last_no')">📋 No (Última)</button>
-      <button class="btn btn-red" onclick="copyList('all_no')">📋 No (Todos)</button>
+      <button class="btn btn-green" onclick="copyList('rec')">📋 Copiar Sí meter</button>
+      <button class="btn btn-red" onclick="copyList('all_no')">📋 Copiar No (Todos)</button>
     </div>
 
     <div class="controls">
@@ -514,10 +568,10 @@
   <div id="view-import" class="view">
     <div class="card">
       <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:6px;">Nombre de la guerra (opcional)</label>
-      <input type="text" id="warNameInput" placeholder="Ej: G3 (si lo dejas vacío se numera solo)" style="margin-bottom:12px;">
+      <input type="text" id="warNameInput" placeholder="Ej: G4 (si lo dejas vacío se numera solo)" style="margin-bottom:12px;">
 
       <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:6px;">Pega el texto de la guerra aquí</label>
-      <textarea id="importText" placeholder="# G3&#10;Topo | 2 | 4 | 185&#10;Eli | 1 | 2 | 82&#10;GelaspumperPsyX | 0 | 0 | 0"></textarea>
+      <textarea id="importText" placeholder="# G4&#10;Topo | 2 | 4 | 185&#10;Eli | 1 | 2 | 82&#10;GelaspumperPsyX | 0 | 0 | 0"></textarea>
       <div class="helper">
         Formato por línea: <b>Nombre | Ataques (0, 1 o 2) | Estrellas | % Destrucción</b><br>
         • <b>% Destrucción</b> = suma del % de ambos ataques en esa guerra (ej: 100% + 85% = <b>185</b>).<br>
@@ -563,6 +617,11 @@
       text: '¡Recuerden hacer sus ataques de guerra! Llevamos conteo de ataques, estrellas y % de destrucción de cada guerra para el ranking de clasificación a la Liga de Clanes.'
     },
     {
+      id: 'mirror_12h',
+      title: '📩 Buzón: Regla 12h y espejo',
+      text: 'REGLAS DE GUERRA:\n- 1er ataque: a su espejo.\n- 2do ataque: esperar 12h para limpieza.\n- Pasadas las primeras 12h de guerra, pierden la reserva de su espejo y queda libre para que cualquiera lo ataque.'
+    },
+    {
       id: 'bench_0',
       title: '📋 Aviso de banca (0/2 en guerra)',
       text: 'Quienes quedaron en 0/2 en esta guerra descansan en la próxima rotación. Si no pueden atacar, recuerden poner su escudo en rojo.'
@@ -570,7 +629,7 @@
     {
       id: 'shield_pref',
       title: '🛡️ Escudo rojo / verde',
-      text: 'Actualicen su preferencia antes de buscar guerra: VERDE si pueden atacar, ROJO si mejoran héroes o están sin tiempo. Así evitamos faltas en el registro.'
+      text: 'Escudo en VERDE es compromiso de ataque. Si quedan en 0/2, pasan a la banca en las próximas guerras y pierden prioridad para la Liga de Clanes. Si no alcanzan, pásenlo a ROJO.'
     },
     {
       id: 'last_hours',
@@ -658,6 +717,59 @@
     document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
     renderPlayers();
+  }
+
+  function getLastWarMissedNames() {
+    if (!state.wars.length) return { warName: '', names: [] };
+    const lastWar = state.wars[state.wars.length - 1];
+    const names = lastWar.entries
+      .filter(e => {
+        const atq = typeof e.attacks === 'number' ? e.attacks : (e.attacked ? 2 : 0);
+        return atq === 0 && !state.hidden.includes(normalizeKey(e.name));
+      })
+      .map(e => e.name.trim());
+    return { warName: lastWar.name, names };
+  }
+
+  function renderLastMissedBox() {
+    const container = document.getElementById('lastMissedBox');
+    if (!state.wars.length) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const { warName, names } = getLastWarMissedNames();
+
+    if (!names.length) {
+      container.innerHTML = `
+        <div class="missed-box all-ok">
+          <div class="missed-header" style="margin-bottom:0;">
+            <span class="missed-title">✅ Todos atacaron en ${escapeHtml(warName)}</span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="missed-box">
+        <div class="missed-header">
+          <span class="missed-title">❌ Sin atacar en ${escapeHtml(warName)} (${names.length})</span>
+        </div>
+        <div class="missed-names">${escapeHtml(names.join(', '))}</div>
+        <div class="missed-actions">
+          <button class="btn btn-red" onclick="copyLastMissed('comma')">📋 Copiar solo nombres</button>
+          <button class="btn" onclick="copyLastMissed('lines')">↕️ En lista</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function copyLastMissed(format) {
+    const { names } = getLastWarMissedNames();
+    if (!names.length) return showToast('No hay jugadores sin atacar');
+    const text = format === 'lines' ? names.join('\n') : names.join(', ');
+    copyToClipboard(text, `Copiados ${names.length} nombres`);
   }
 
   function buildNarrative(warMap, firstWarIdx) {
@@ -794,6 +906,8 @@
   }
 
   function renderPlayers() {
+    renderLastMissedBox();
+
     const container = document.getElementById('playersList');
     const query = document.getElementById('searchInput').value.trim().toLowerCase();
     const sortBy = document.getElementById('sortSelect').value;
@@ -899,7 +1013,6 @@
         if (b.stars !== a.stars) return b.stars - a.stars;
         return b.totalAttacks - a.totalAttacks;
       }
-      // default: stars_dest (Estrellas + % Destrucción)
       if (b.stars !== a.stars) return b.stars - a.stars;
       if (b.totalDestruction !== a.totalDestruction) return b.totalDestruction - a.totalDestruction;
       if (b.totalAttacks !== a.totalAttacks) return b.totalAttacks - a.totalAttacks;
@@ -1028,7 +1141,6 @@
   function copyList(mode) {
     if (!state.wars.length) return showToast('No hay guerras registradas');
     const players = buildPlayersData().filter(p => !state.hidden.includes(p.key));
-    const lastIdx = state.wars.length - 1;
 
     let list = [];
     if (mode === 'rec') {
@@ -1036,8 +1148,6 @@
         .filter(p => p.rec.level === 'yes' || p.rec.level === 'warn')
         .sort((a, b) => a.rec.order - b.rec.order || b.stars - a.stars || b.totalDestruction - a.totalDestruction)
         .map(p => p.name);
-    } else if (mode === 'last_no') {
-      list = players.filter(p => p.lastWarIndex === lastIdx && p.lastAttacks === 0).map(p => p.name);
     } else {
       list = players.filter(p => p.lastAttacks === 0).map(p => p.name);
     }
