@@ -775,10 +775,20 @@
       <button class="btn btn-sm" onclick="closeHistoryModal()">✕</button>
     </div>
     <div class="modal-opt">
-      <label>
+      <label id="optHistoryDestWrap">
         <input type="checkbox" id="historyIncludeDest" onchange="renderHistoryChunks()">
         Incluir % destrucción
       </label>
+      <div id="optCwlWrap" style="display:none;gap:12px;align-items:center;flex-wrap:wrap;">
+        <label>
+          <input type="checkbox" id="cwlIncludeTitle" checked onchange="renderCWLChunks()">
+          Incluir título
+        </label>
+        <label>
+          <input type="checkbox" id="cwlIncludeNumbers" onchange="renderCWLChunks()">
+          Numerar
+        </label>
+      </div>
       <span>Límite: 120 car.</span>
     </div>
     <div id="historyChunksList"></div>
@@ -841,6 +851,8 @@
   let state = loadState();
   let currentFilter = 'all';
   let activeHistoryPlayer = null;
+  let activeCwlPlayers = [];
+  let activeCwlCutoff = 15;
   let activeHistoryChunks = [];
   let copiedChunkIndexes = new Set();
 
@@ -1322,7 +1334,10 @@
     const player = buildPlayersData().find(p => p.key === key);
     if (!player) return;
     activeHistoryPlayer = player;
+    activeCwlPlayers = [];
     copiedChunkIndexes.clear();
+    document.getElementById('optHistoryDestWrap').style.display = 'flex';
+    document.getElementById('optCwlWrap').style.display = 'none';
     document.getElementById('historyModalTitle').textContent = `Historial: ${player.name}`;
     renderHistoryChunks();
     document.getElementById('historyModal').classList.add('open');
@@ -1331,6 +1346,7 @@
   function closeHistoryModal() {
     document.getElementById('historyModal').classList.remove('open');
     activeHistoryPlayer = null;
+    activeCwlPlayers = [];
   }
 
   function renderHistoryChunks() {
@@ -1363,12 +1379,12 @@
       html += breakdownChunks.map((text, i) => {
         const idx = i + 1;
         const isOver = text.length > CHAT_MAX_CHARS;
-        const btnLabel = breakdownChunks.length === 1 ? '📋 Copiar desglose' : `📋 Copiar bloque ${idx}`;
-        const toastMsg = breakdownChunks.length === 1 ? 'Desglose copiado' : `Bloque ${idx} copiado`;
+        const btnLabel = breakdownChunks.length === 1 ? '📋 Copiar desglose' : `📋 Copiar ${idx}`;
+        const toastMsg = breakdownChunks.length === 1 ? 'Desglose copiado' : `Copiado (${idx})`;
         return `
           <div class="chunk-card" id="chunk-card-${idx}">
             <div class="chunk-meta">
-              <span>${breakdownChunks.length === 1 ? 'Detalle' : `Bloque ${idx}`}</span>
+              <span>${breakdownChunks.length === 1 ? 'Detalle' : `${idx}.`}</span>
               <span class="${isOver ? 'chunk-count-over' : ''}">${text.length}/${CHAT_MAX_CHARS}</span>
             </div>
             <div class="chunk-text">${escapeHtml(text)}</div>
@@ -1472,12 +1488,82 @@
     }).join('');
   }
 
+  function buildCWLChunks(players, includeTitle, includeNumbers, maxLen = CHAT_MAX_CHARS) {
+    const items = players.map((p, i) => includeNumbers ? `${i + 1}. ${p.name}` : p.name);
+    if (!items.length) return [];
+
+    const firstPrefix = includeTitle ? `Clasificados Liga (${players.length}): ` : '';
+    const sep = ', ';
+    const chunks = [];
+    let current = [];
+
+    for (const item of items) {
+      const prefix = chunks.length === 0 ? firstPrefix : '';
+      const candidate = current.length ? `${current.join(sep)}${sep}${item}` : item;
+
+      if (prefix.length + candidate.length <= maxLen || current.length === 0) {
+        current.push(item);
+      } else {
+        chunks.push(`${prefix}${current.join(sep)}`);
+        current = [item];
+      }
+    }
+
+    if (current.length) {
+      const prefix = chunks.length === 0 ? firstPrefix : '';
+      chunks.push(`${prefix}${current.join(sep)}`);
+    }
+
+    return chunks;
+  }
+
+  function renderCWLChunks() {
+    if (!activeCwlPlayers.length) return;
+    const includeTitle = document.getElementById('cwlIncludeTitle').checked;
+    const includeNumbers = document.getElementById('cwlIncludeNumbers').checked;
+    const chunks = buildCWLChunks(activeCwlPlayers, includeTitle, includeNumbers, CHAT_MAX_CHARS);
+
+    activeHistoryChunks = chunks;
+    copiedChunkIndexes.clear();
+
+    const container = document.getElementById('historyChunksList');
+    const total = chunks.length;
+
+    container.innerHTML = chunks.map((text, idx) => {
+      const isOver = text.length > CHAT_MAX_CHARS;
+      const label = total === 1 ? 'Lista' : `${idx + 1}.`;
+      const btnLabel = total === 1 ? '📋 Copiar lista' : `📋 Copiar ${idx + 1}`;
+      const toastMsg = total === 1 ? `Copiados ${activeCwlPlayers.length} clasificados` : `Copiado (${idx + 1})`;
+      return `
+        <div class="chunk-card" id="chunk-card-${idx}">
+          <div class="chunk-meta">
+            <span>${label}</span>
+            <span class="${isOver ? 'chunk-count-over' : ''}">${text.length}/${CHAT_MAX_CHARS}</span>
+          </div>
+          <div class="chunk-text">${escapeHtml(text)}</div>
+          <button class="btn btn-primary btn-sm" style="width:100%;" id="chunk-btn-${idx}" onclick="copyHistoryChunk(${idx}, '${toastMsg}')">
+            ${btnLabel}
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
   function copyCWL() {
     const cutoff = parseInt(document.getElementById('cwlSize').value, 10) || 15;
     const players = getCWLRanking().slice(0, cutoff);
     if (!players.length) return showToast('No hay jugadores para copiar');
-    const text = players.map(p => p.name).join(', ');
-    copyToClipboard(text, `Copiados ${players.length} clasificados`);
+
+    activeHistoryPlayer = null;
+    activeCwlPlayers = players;
+    activeCwlCutoff = cutoff;
+    copiedChunkIndexes.clear();
+
+    document.getElementById('optHistoryDestWrap').style.display = 'none';
+    document.getElementById('optCwlWrap').style.display = 'flex';
+    document.getElementById('historyModalTitle').textContent = `Clasificados Liga (${players.length})`;
+    renderCWLChunks();
+    document.getElementById('historyModal').classList.add('open');
   }
 
   /* MENSAJES */
