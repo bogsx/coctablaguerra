@@ -23,7 +23,9 @@
       --red: #ef4444;
       --red-bg: rgba(239, 68, 68, 0.14);
       --gold: #eab308;
+      --gold-bg: rgba(234, 179, 8, 0.16);
       --accent: #3b82f6;
+      --accent-bg: rgba(59, 130, 246, 0.16);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -229,7 +231,31 @@
       margin-bottom: 6px;
     }
 
+    .player-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
     .player-name { font-weight: 700; font-size: 0.96rem; word-break: break-word; }
+
+    .rank-select {
+      width: auto;
+      padding: 2px 6px;
+      font-size: 0.71rem;
+      font-weight: 600;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .rank-select.rank-elder { color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
+    .rank-select.rank-coleader { color: var(--gold); border-color: rgba(234, 179, 8, 0.4); }
+    .rank-select.rank-leader { color: #f87171; border-color: rgba(239, 68, 68, 0.4); }
 
     .badge {
       font-size: 0.71rem;
@@ -242,6 +268,34 @@
     .badge-yes { background: var(--green-bg); color: var(--green); }
     .badge-warn { background: var(--yellow-bg); color: var(--yellow); }
     .badge-no { background: var(--red-bg); color: var(--red); }
+
+    .rank-alert {
+      font-size: 0.77rem;
+      font-weight: 600;
+      padding: 6px 9px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      line-height: 1.35;
+      border: 1px solid transparent;
+    }
+
+    .rank-alert.promote {
+      background: var(--accent-bg);
+      border-color: rgba(59, 130, 246, 0.35);
+      color: #bfdbfe;
+    }
+
+    .rank-alert.demote {
+      background: var(--yellow-bg);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+    }
+
+    .rank-alert.kick {
+      background: var(--red-bg);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
 
     .rec-reason {
       font-size: 0.8rem;
@@ -401,6 +455,17 @@
     }
 
     .chunk-count-over { color: #fca5a5; font-weight: 700; }
+
+    .chunk-section-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 10px 0 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .chunk-section-title:first-child { margin-top: 0; }
 
     /* TABLA LIGA DE CLANES */
     .cwl-controls {
@@ -584,6 +649,9 @@
       <input type="text" id="searchInput" placeholder="Buscar jugador..." oninput="renderPlayers()">
       <div class="chips">
         <button class="chip active" onclick="setFilter('all', this)">Todos</button>
+        <button class="chip" onclick="setFilter('promote', this)">⬆️ Subir rango</button>
+        <button class="chip" onclick="setFilter('demote', this)">⬇️ Bajar rango</button>
+        <button class="chip" onclick="setFilter('kick', this)">🚨 Expulsar</button>
         <button class="chip" onclick="setFilter('yes', this)">✅ Meter</button>
         <button class="chip" onclick="setFilter('warn', this)">⚠️ Evaluar</button>
         <button class="chip" onclick="setFilter('no', this)">❌ No meter</button>
@@ -725,6 +793,13 @@
   const OLD_KEY = 'coc_war_tracker_v1';
   const CHAT_MAX_CHARS = 120;
 
+  const RANK_LABELS = {
+    member: 'Miembro',
+    elder: 'Veterano',
+    coleader: 'Colíder',
+    leader: 'Líder'
+  };
+
   const DEFAULT_MESSAGES = [
     {
       id: 'kick_3d',
@@ -777,6 +852,7 @@
         return {
           wars: parsed.wars || [],
           hidden: parsed.hidden || [],
+          ranks: parsed.ranks || {},
           messages: Array.isArray(parsed.messages) && parsed.messages.length ? parsed.messages : structuredClone(DEFAULT_MESSAGES)
         };
       }
@@ -792,10 +868,10 @@
             destruction: Number(e.destruction) || 0
           }))
         }));
-        return { wars: migratedWars, hidden: parsed.hidden || [], messages: structuredClone(DEFAULT_MESSAGES) };
+        return { wars: migratedWars, hidden: parsed.hidden || [], ranks: {}, messages: structuredClone(DEFAULT_MESSAGES) };
       }
     } catch (e) {}
-    return { wars: [], hidden: [], messages: structuredClone(DEFAULT_MESSAGES) };
+    return { wars: [], hidden: [], ranks: {}, messages: structuredClone(DEFAULT_MESSAGES) };
   }
 
   function saveState() {
@@ -822,6 +898,18 @@
 
   function normalizeKey(name) {
     return name.trim().toLowerCase();
+  }
+
+  function getPlayerRank(key) {
+    return (state.ranks && state.ranks[key]) || 'member';
+  }
+
+  function setPlayerRank(key, rank) {
+    if (!state.ranks) state.ranks = {};
+    state.ranks[key] = rank;
+    saveState();
+    renderPlayers();
+    showToast(`Rango actualizado a ${RANK_LABELS[rank]}`);
   }
 
   function switchTab(tab, btn) {
@@ -974,6 +1062,65 @@
     return { level: 'yes', label: '✅ Meter', order: 1, reason };
   }
 
+  function evaluateRankAction(p) {
+    const rank = p.rank;
+    if (rank === 'leader' || p.warsPlayed === 0) return null;
+
+    const totalPossible = p.warsPlayed * 2;
+    const rate = totalPossible ? (p.totalAttacks / totalPossible) * 100 : 0;
+    const rateRound = Math.round(rate);
+
+    // Detectar 2 faltas (0/2) seguidas al final
+    const len = p.history.length;
+    const twoMissedInRow = len >= 2 && p.history[len - 1].attacks === 0 && p.history[len - 2].attacks === 0;
+
+    // SUBIR DE RANGO
+    if (rank === 'member' && p.warsPlayed >= 3 && p.missed === 0 && rate >= 85) {
+      return {
+        type: 'promote',
+        text: `⬆️ Recomendado: Subir a Veterano (${p.totalAttacks}/${totalPossible} ataques · ${rateRound}% sin faltas)`
+      };
+    }
+
+    if (rank === 'elder' && p.warsPlayed >= 5 && p.missed === 0 && rate >= 95 && p.avgStars >= 3.5) {
+      return {
+        type: 'promote',
+        text: `⬆️ Recomendado: Evaluar para Colíder (${p.totalAttacks}/${totalPossible} ataques · ${p.avgStars.toFixed(1)}★ prom.)`
+      };
+    }
+
+    // BAJAR DE RANGO (Veterano / Colíder)
+    if (rank === 'elder') {
+      if (twoMissedInRow || p.missed >= 2 || (p.lastAttacks === 0 && rate < 70 && p.warsPlayed >= 2)) {
+        return {
+          type: 'demote',
+          text: `⬇️ Recomendado: Bajar a Miembro (${p.missed} faltas · ${rateRound}% cumplimiento)`
+        };
+      }
+    }
+
+    if (rank === 'coleader') {
+      if (twoMissedInRow || (p.missed >= 2 && rate < 60)) {
+        return {
+          type: 'demote',
+          text: `⬇️ Recomendado: Bajar a Veterano (${p.missed} faltas · ${rateRound}% cumplimiento)`
+        };
+      }
+    }
+
+    // AL BORDE / EXPULSAR (solo Miembros que ya no tienen rango que bajar)
+    if (rank === 'member') {
+      if (twoMissedInRow || (p.missed >= 2 && rate < 60)) {
+        return {
+          type: 'kick',
+          text: `🚨 Al borde de expulsión (${p.missed} faltas · ${rateRound}% cumplimiento)`
+        };
+      }
+    }
+
+    return null;
+  }
+
   function buildPlayersData() {
     const map = new Map();
 
@@ -1020,10 +1167,12 @@
 
     const totalWars = state.wars.length;
     return Array.from(map.values()).map(p => {
+      p.rank = getPlayerRank(p.key);
       p.narrative = buildNarrative(p.warMap, p.firstWarIndex);
       p.rec = evaluateRecommendation(p, totalWars);
       p.avgStars = p.warsPlayed ? p.stars / p.warsPlayed : 0;
       p.avgDestruction = p.warsPlayed ? p.totalDestruction / p.warsPlayed : 0;
+      p.rankAction = evaluateRankAction(p);
       return p;
     });
   }
@@ -1041,6 +1190,9 @@
       const isHidden = state.hidden.includes(p.key);
       if (currentFilter === 'hidden') return isHidden;
       if (isHidden) return false;
+      if (currentFilter === 'promote' && p.rankAction?.type !== 'promote') return false;
+      if (currentFilter === 'demote' && p.rankAction?.type !== 'demote') return false;
+      if (currentFilter === 'kick' && p.rankAction?.type !== 'kick') return false;
       if (currentFilter === 'yes' && p.rec.level !== 'yes') return false;
       if (currentFilter === 'warn' && p.rec.level !== 'warn') return false;
       if (currentFilter === 'no' && p.rec.level !== 'no') return false;
@@ -1082,13 +1234,25 @@
       }).join('');
 
       const encodedKey = encodeURIComponent(p.key);
+      const rankAlertHtml = p.rankAction
+        ? `<div class="rank-alert ${p.rankAction.type}">${escapeHtml(p.rankAction.text)}</div>`
+        : '';
 
       return `
         <div class="player-card rec-${p.rec.level}">
           <div class="player-top">
-            <span class="player-name">${escapeHtml(p.name)}</span>
+            <div class="player-title-wrap">
+              <span class="player-name">${escapeHtml(p.name)}</span>
+              <select class="rank-select rank-${p.rank}" onchange="setPlayerRank(decodeURIComponent('${encodedKey}'), this.value)">
+                <option value="member" ${p.rank === 'member' ? 'selected' : ''}>Miembro</option>
+                <option value="elder" ${p.rank === 'elder' ? 'selected' : ''}>Veterano</option>
+                <option value="coleader" ${p.rank === 'coleader' ? 'selected' : ''}>Colíder</option>
+                <option value="leader" ${p.rank === 'leader' ? 'selected' : ''}>Líder</option>
+              </select>
+            </div>
             <span class="badge badge-${p.rec.level}">${p.rec.label}</span>
           </div>
+          ${rankAlertHtml}
           <div class="rec-reason">${escapeHtml(p.rec.reason)}</div>
           <div class="narrative-box"><b>Resumen:</b> ${escapeHtml(p.narrative)}</div>
           <div class="stats-row">
@@ -1112,57 +1276,46 @@
     }).join('');
   }
 
-  /* COPIAR HISTORIAL DIVIDIDO PARA CHAT */
-  function buildHistoryChunks(p, includeDest, maxLen = CHAT_MAX_CHARS) {
-    const headerFull = includeDest
-      ? `${p.name} (${p.totalAttacks}/${p.warsPlayed * 2}, ${p.stars}★, ${p.totalDestruction}%): `
-      : `${p.name} (${p.totalAttacks}/${p.warsPlayed * 2}, ${p.stars}★): `;
+  /* COPIAR HISTORIAL PARA CHAT */
+  function buildTotalText(p) {
+    const totalWars = state.wars.length;
+    const totalPossible = p.warsPlayed * 2;
+    const missedTxt = p.missed > 0 ? ` | Faltas: ${p.missed}` : '';
+    return `${p.name} - Guerras en el mes: ${p.warsPlayed}/${totalWars} | Ataques: ${p.totalAttacks}/${totalPossible} | Estrellas: ${p.stars}★ | ${p.totalDestruction}%${missedTxt}`;
+  }
 
+  function buildBreakdownChunks(p, includeDest, maxLen = CHAT_MAX_CHARS) {
     const items = p.history.map(h => {
-      if (h.attacks === 0) return `${h.warName} 0/2`;
-      const dest = includeDest && h.destruction ? ` ${h.destruction}%` : '';
-      return `${h.warName} ${h.attacks}/2 ${h.stars}★${dest}`;
+      if (h.attacks === 0) return `${h.warName}: no atacó`;
+      const dest = includeDest && h.destruction ? ` (${h.destruction}%)` : '';
+      const partial = h.attacks === 1 ? ' (1/2)' : '';
+      return `${h.warName}: ${h.stars}★${dest}${partial}`;
     });
 
-    const sep = ' | ';
-    const single = headerFull + items.join(sep);
-    if (single.length <= maxLen || items.length === 0) {
-      return [single];
+    if (!items.length) return [];
+
+    const sep = ', ';
+    const chunks = [];
+    let current = [];
+
+    for (const item of items) {
+      const prefix = chunks.length === 0 ? `${p.name}: ` : '';
+      const candidate = current.length ? `${current.join(sep)}${sep}${item}` : item;
+
+      if (prefix.length + candidate.length <= maxLen || current.length === 0) {
+        current.push(item);
+      } else {
+        chunks.push(`${prefix}${current.join(sep)}`);
+        current = [item];
+      }
     }
 
-    const pack = (tagReserve) => {
-      const groups = [];
-      let current = [];
-      let isFirst = true;
-
-      for (const item of items) {
-        const prefix = isFirst ? headerFull : `${p.name}: `;
-        const candidate = current.length ? `${current.join(sep)}${sep}${item}` : item;
-        if (tagReserve + prefix.length + candidate.length <= maxLen || current.length === 0) {
-          current.push(item);
-        } else {
-          groups.push({ isFirst, text: current.join(sep) });
-          current = [item];
-          isFirst = false;
-        }
-      }
-      if (current.length) {
-        groups.push({ isFirst, text: current.join(sep) });
-      }
-      return groups;
-    };
-
-    let groups = pack(6); // Ej: "(1/9) "
-    if (groups.length >= 10) {
-      groups = pack(8); // Ej: "(10/12) "
+    if (current.length) {
+      const prefix = chunks.length === 0 ? `${p.name}: ` : '';
+      chunks.push(`${prefix}${current.join(sep)}`);
     }
 
-    const total = groups.length;
-    return groups.map((g, i) => {
-      const tag = `(${i + 1}/${total}) `;
-      const prefix = g.isFirst ? headerFull : `${p.name}: `;
-      return `${tag}${prefix}${g.text}`;
-    });
+    return chunks;
   }
 
   function openHistoryModal(key) {
@@ -1183,35 +1336,56 @@
   function renderHistoryChunks() {
     if (!activeHistoryPlayer) return;
     const includeDest = document.getElementById('historyIncludeDest').checked;
-    activeHistoryChunks = buildHistoryChunks(activeHistoryPlayer, includeDest, CHAT_MAX_CHARS);
+    const totalText = buildTotalText(activeHistoryPlayer);
+    const breakdownChunks = buildBreakdownChunks(activeHistoryPlayer, includeDest, CHAT_MAX_CHARS);
+
+    activeHistoryChunks = [totalText, ...breakdownChunks];
     copiedChunkIndexes.clear();
 
     const container = document.getElementById('historyChunksList');
-    const total = activeHistoryChunks.length;
 
-    container.innerHTML = activeHistoryChunks.map((text, idx) => {
-      const label = total === 1 ? 'Mensaje único' : `Parte ${idx + 1} de ${total}`;
-      const isOver = text.length > CHAT_MAX_CHARS;
-      return `
-        <div class="chunk-card" id="chunk-card-${idx}">
-          <div class="chunk-meta">
-            <span>${label}</span>
-            <span class="${isOver ? 'chunk-count-over' : ''}">${text.length}/${CHAT_MAX_CHARS}</span>
-          </div>
-          <div class="chunk-text">${escapeHtml(text)}</div>
-          <button class="btn btn-primary btn-sm" style="width:100%;" id="chunk-btn-${idx}" onclick="copyHistoryChunk(${idx})">
-            📋 Copiar ${total === 1 ? 'mensaje' : `parte ${idx + 1}`}
-          </button>
+    let html = `
+      <div class="chunk-section-title">Total del mes</div>
+      <div class="chunk-card" id="chunk-card-0">
+        <div class="chunk-meta">
+          <span>Resumen</span>
+          <span class="${totalText.length > CHAT_MAX_CHARS ? 'chunk-count-over' : ''}">${totalText.length}/${CHAT_MAX_CHARS}</span>
         </div>
-      `;
-    }).join('');
+        <div class="chunk-text">${escapeHtml(totalText)}</div>
+        <button class="btn btn-primary btn-sm" style="width:100%;" id="chunk-btn-0" onclick="copyHistoryChunk(0, 'Total copiado')">
+          📋 Copiar total
+        </button>
+      </div>
+    `;
+
+    if (breakdownChunks.length) {
+      html += `<div class="chunk-section-title">Desglose por guerra</div>`;
+      html += breakdownChunks.map((text, i) => {
+        const idx = i + 1;
+        const isOver = text.length > CHAT_MAX_CHARS;
+        const btnLabel = breakdownChunks.length === 1 ? '📋 Copiar desglose' : `📋 Copiar bloque ${idx}`;
+        const toastMsg = breakdownChunks.length === 1 ? 'Desglose copiado' : `Bloque ${idx} copiado`;
+        return `
+          <div class="chunk-card" id="chunk-card-${idx}">
+            <div class="chunk-meta">
+              <span>${breakdownChunks.length === 1 ? 'Detalle' : `Bloque ${idx}`}</span>
+              <span class="${isOver ? 'chunk-count-over' : ''}">${text.length}/${CHAT_MAX_CHARS}</span>
+            </div>
+            <div class="chunk-text">${escapeHtml(text)}</div>
+            <button class="btn btn-primary btn-sm" style="width:100%;" id="chunk-btn-${idx}" onclick="copyHistoryChunk(${idx}, '${toastMsg}')">
+              ${btnLabel}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    container.innerHTML = html;
   }
 
-  function copyHistoryChunk(idx) {
+  function copyHistoryChunk(idx, msg = 'Copiado') {
     const text = activeHistoryChunks[idx];
     if (!text) return;
-    const total = activeHistoryChunks.length;
-    const msg = total === 1 ? 'Historial copiado' : `Parte ${idx + 1}/${total} copiada`;
 
     const markCopied = () => {
       copiedChunkIndexes.add(idx);
@@ -1506,6 +1680,7 @@
         state = {
           wars: data.wars,
           hidden: data.hidden || [],
+          ranks: data.ranks || {},
           messages: Array.isArray(data.messages) && data.messages.length ? data.messages : structuredClone(DEFAULT_MESSAGES)
         };
         saveState();
