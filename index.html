@@ -297,10 +297,110 @@
     .h-pill.bad { border-color: rgba(239, 68, 68, 0.35); color: #fecaca; }
 
     .player-actions {
-      margin-top: 8px;
+      margin-top: 9px;
       display: flex;
-      justify-content: flex-end;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
+
+    /* MODAL COPIAR HISTORIAL */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 40;
+    }
+
+    .modal-overlay.open { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 480px;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .modal-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .modal-opt {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+    }
+
+    .modal-opt label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .chunk-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 9px;
+    }
+
+    .chunk-card.copied {
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .chunk-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .chunk-text {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 9px;
+      font-size: 0.82rem;
+      color: var(--text);
+      line-height: 1.4;
+      word-break: break-word;
+      user-select: all;
+      margin-bottom: 8px;
+    }
+
+    .chunk-count-over { color: #fca5a5; font-weight: 700; }
 
     /* TABLA LIGA DE CLANES */
     .cwl-controls {
@@ -599,11 +699,31 @@
   </div>
 </div>
 
+<!-- MODAL COPIAR HISTORIAL -->
+<div class="modal-overlay" id="historyModal" onclick="if(event.target === this) closeHistoryModal()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title" id="historyModalTitle">Historial para chat</span>
+      <button class="btn btn-sm" onclick="closeHistoryModal()">✕</button>
+    </div>
+    <div class="modal-opt">
+      <label>
+        <input type="checkbox" id="historyIncludeDest" onchange="renderHistoryChunks()">
+        Incluir % destrucción
+      </label>
+      <span>Límite: 120 car.</span>
+    </div>
+    <div id="historyChunksList"></div>
+    <button class="btn" style="width:100%;margin-top:4px;" onclick="closeHistoryModal()">Cerrar</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
   const STORAGE_KEY = 'coc_war_tracker_v2';
   const OLD_KEY = 'coc_war_tracker_v1';
+  const CHAT_MAX_CHARS = 120;
 
   const DEFAULT_MESSAGES = [
     {
@@ -645,6 +765,9 @@
 
   let state = loadState();
   let currentFilter = 'all';
+  let activeHistoryPlayer = null;
+  let activeHistoryChunks = [];
+  let copiedChunkIndexes = new Set();
 
   function loadState() {
     try {
@@ -977,6 +1100,9 @@
           </div>
           <div class="history-row">${historyHtml}</div>
           <div class="player-actions">
+            <button class="btn btn-primary btn-sm" onclick="openHistoryModal(decodeURIComponent('${encodedKey}'))">
+              📋 Copiar historial
+            </button>
             <button class="btn btn-sm" onclick="toggleHide(decodeURIComponent('${encodedKey}'))">
               ${isHidden ? 'Restaurar jugador' : 'Ocultar / Expulsado'}
             </button>
@@ -984,6 +1110,126 @@
         </div>
       `;
     }).join('');
+  }
+
+  /* COPIAR HISTORIAL DIVIDIDO PARA CHAT */
+  function buildHistoryChunks(p, includeDest, maxLen = CHAT_MAX_CHARS) {
+    const headerFull = includeDest
+      ? `${p.name} (${p.totalAttacks}/${p.warsPlayed * 2}, ${p.stars}★, ${p.totalDestruction}%): `
+      : `${p.name} (${p.totalAttacks}/${p.warsPlayed * 2}, ${p.stars}★): `;
+
+    const items = p.history.map(h => {
+      if (h.attacks === 0) return `${h.warName} 0/2`;
+      const dest = includeDest && h.destruction ? ` ${h.destruction}%` : '';
+      return `${h.warName} ${h.attacks}/2 ${h.stars}★${dest}`;
+    });
+
+    const sep = ' | ';
+    const single = headerFull + items.join(sep);
+    if (single.length <= maxLen || items.length === 0) {
+      return [single];
+    }
+
+    const pack = (tagReserve) => {
+      const groups = [];
+      let current = [];
+      let isFirst = true;
+
+      for (const item of items) {
+        const prefix = isFirst ? headerFull : `${p.name}: `;
+        const candidate = current.length ? `${current.join(sep)}${sep}${item}` : item;
+        if (tagReserve + prefix.length + candidate.length <= maxLen || current.length === 0) {
+          current.push(item);
+        } else {
+          groups.push({ isFirst, text: current.join(sep) });
+          current = [item];
+          isFirst = false;
+        }
+      }
+      if (current.length) {
+        groups.push({ isFirst, text: current.join(sep) });
+      }
+      return groups;
+    };
+
+    let groups = pack(6); // Ej: "(1/9) "
+    if (groups.length >= 10) {
+      groups = pack(8); // Ej: "(10/12) "
+    }
+
+    const total = groups.length;
+    return groups.map((g, i) => {
+      const tag = `(${i + 1}/${total}) `;
+      const prefix = g.isFirst ? headerFull : `${p.name}: `;
+      return `${tag}${prefix}${g.text}`;
+    });
+  }
+
+  function openHistoryModal(key) {
+    const player = buildPlayersData().find(p => p.key === key);
+    if (!player) return;
+    activeHistoryPlayer = player;
+    copiedChunkIndexes.clear();
+    document.getElementById('historyModalTitle').textContent = `Historial: ${player.name}`;
+    renderHistoryChunks();
+    document.getElementById('historyModal').classList.add('open');
+  }
+
+  function closeHistoryModal() {
+    document.getElementById('historyModal').classList.remove('open');
+    activeHistoryPlayer = null;
+  }
+
+  function renderHistoryChunks() {
+    if (!activeHistoryPlayer) return;
+    const includeDest = document.getElementById('historyIncludeDest').checked;
+    activeHistoryChunks = buildHistoryChunks(activeHistoryPlayer, includeDest, CHAT_MAX_CHARS);
+    copiedChunkIndexes.clear();
+
+    const container = document.getElementById('historyChunksList');
+    const total = activeHistoryChunks.length;
+
+    container.innerHTML = activeHistoryChunks.map((text, idx) => {
+      const label = total === 1 ? 'Mensaje único' : `Parte ${idx + 1} de ${total}`;
+      const isOver = text.length > CHAT_MAX_CHARS;
+      return `
+        <div class="chunk-card" id="chunk-card-${idx}">
+          <div class="chunk-meta">
+            <span>${label}</span>
+            <span class="${isOver ? 'chunk-count-over' : ''}">${text.length}/${CHAT_MAX_CHARS}</span>
+          </div>
+          <div class="chunk-text">${escapeHtml(text)}</div>
+          <button class="btn btn-primary btn-sm" style="width:100%;" id="chunk-btn-${idx}" onclick="copyHistoryChunk(${idx})">
+            📋 Copiar ${total === 1 ? 'mensaje' : `parte ${idx + 1}`}
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function copyHistoryChunk(idx) {
+    const text = activeHistoryChunks[idx];
+    if (!text) return;
+    const total = activeHistoryChunks.length;
+    const msg = total === 1 ? 'Historial copiado' : `Parte ${idx + 1}/${total} copiada`;
+
+    const markCopied = () => {
+      copiedChunkIndexes.add(idx);
+      const card = document.getElementById(`chunk-card-${idx}`);
+      const btn = document.getElementById(`chunk-btn-${idx}`);
+      if (card) card.classList.add('copied');
+      if (btn) {
+        btn.classList.remove('btn-primary');
+        btn.classList.add('btn-green');
+        btn.textContent = '✅ Copiado';
+      }
+      showToast(msg);
+    };
+
+    navigator.clipboard.writeText(text).then(markCopied).catch(() => {
+      prompt('Copia el texto:', text);
+      markCopied();
+    });
   }
 
   function getCWLRanking() {
