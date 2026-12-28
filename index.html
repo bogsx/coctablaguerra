@@ -350,6 +350,61 @@
     .h-pill.warn { border-color: rgba(245, 158, 11, 0.4); color: #fde68a; }
     .h-pill.bad { border-color: rgba(239, 68, 68, 0.35); color: #fecaca; }
 
+    .rule12-bar {
+      margin-top: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rule12-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .rule12-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .rule12-label b { color: var(--text); }
+
+    .rule12-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .rule12-count {
+      min-width: 22px;
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .rule12-rec {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      line-height: 1.3;
+    }
+
+    .rule12-rec.r12-warn { background: var(--yellow-bg); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .rule12-rec.r12-bench { background: var(--red-bg); color: #fecaca; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .rule12-rec.r12-ok { background: var(--green-bg); color: #bbf7d0; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .rule12-rec.r12-kick { background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); }
+
     .player-actions {
       margin-top: 9px;
       display: flex;
@@ -652,6 +707,7 @@
         <button class="chip" onclick="setFilter('promote', this)">⬆️ Subir rango</button>
         <button class="chip" onclick="setFilter('demote', this)">⬇️ Bajar rango</button>
         <button class="chip" onclick="setFilter('kick', this)">🚨 Expulsar</button>
+        <button class="chip" onclick="setFilter('rule12', this)">⏰ Faltas 12h</button>
         <button class="chip" onclick="setFilter('yes', this)">✅ Meter</button>
         <button class="chip" onclick="setFilter('warn', this)">⚠️ Evaluar</button>
         <button class="chip" onclick="setFilter('no', this)">❌ No meter</button>
@@ -865,6 +921,7 @@
           wars: parsed.wars || [],
           hidden: parsed.hidden || [],
           ranks: parsed.ranks || {},
+          rule12h: parsed.rule12h || {},
           messages: Array.isArray(parsed.messages) && parsed.messages.length ? parsed.messages : structuredClone(DEFAULT_MESSAGES)
         };
       }
@@ -880,10 +937,10 @@
             destruction: Number(e.destruction) || 0
           }))
         }));
-        return { wars: migratedWars, hidden: parsed.hidden || [], ranks: {}, messages: structuredClone(DEFAULT_MESSAGES) };
+        return { wars: migratedWars, hidden: parsed.hidden || [], ranks: {}, rule12h: {}, messages: structuredClone(DEFAULT_MESSAGES) };
       }
     } catch (e) {}
-    return { wars: [], hidden: [], ranks: {}, messages: structuredClone(DEFAULT_MESSAGES) };
+    return { wars: [], hidden: [], ranks: {}, rule12h: {}, messages: structuredClone(DEFAULT_MESSAGES) };
   }
 
   function saveState() {
@@ -922,6 +979,63 @@
     saveState();
     renderPlayers();
     showToast(`Rango actualizado a ${RANK_LABELS[rank]}`);
+  }
+
+  function getRule12(key) {
+    const rec = state.rule12h && state.rule12h[key];
+    return {
+      count: Number(rec?.count) || 0,
+      servedBench: Boolean(rec?.servedBench)
+    };
+  }
+
+  function changeRule12(key, delta) {
+    if (!state.rule12h) state.rule12h = {};
+    const cur = getRule12(key);
+    const nextCount = Math.max(0, cur.count + delta);
+    const nextServed = nextCount < 2 ? false : cur.servedBench;
+    state.rule12h[key] = { count: nextCount, servedBench: nextServed };
+    saveState();
+    renderPlayers();
+    showToast(delta > 0 ? `Falta 12h sumada (${nextCount})` : `Falta 12h ajustada (${nextCount})`);
+  }
+
+  function toggleRule12Bench(key) {
+    if (!state.rule12h) state.rule12h = {};
+    const cur = getRule12(key);
+    if (cur.count < 2) return;
+    cur.servedBench = !cur.servedBench;
+    state.rule12h[key] = cur;
+    saveState();
+    renderPlayers();
+    showToast(cur.servedBench ? 'Marcado: castigo (banca) cumplido' : 'Castigo (banca) pendiente');
+  }
+
+  function getRule12Recommendation(r12, rank) {
+    if (r12.count <= 0) return null;
+    if (r12.count === 1) {
+      return {
+        cls: 'r12-warn',
+        text: '⚠️ 1ª falta: Advertir en el chat (recordar regla de 12h).'
+      };
+    }
+    if (r12.count === 2) {
+      if (r12.servedBench) {
+        return {
+          cls: 'r12-ok',
+          text: '✅ Castigo sin guerra cumplido. Próxima falta = expulsión.'
+        };
+      }
+      const demoteHint = rank === 'elder' ? ' y bajar a Miembro' : '';
+      return {
+        cls: 'r12-bench',
+        text: `🪑 2ª falta: Dejar en banca próxima guerra${demoteHint}.`
+      };
+    }
+    return {
+      cls: 'r12-kick',
+      text: `🚨 ${r12.count} faltas 12h: Expulsar del clan.`
+    };
   }
 
   function switchTab(tab, btn) {
@@ -1185,6 +1299,8 @@
       p.avgStars = p.warsPlayed ? p.stars / p.warsPlayed : 0;
       p.avgDestruction = p.warsPlayed ? p.totalDestruction / p.warsPlayed : 0;
       p.rankAction = evaluateRankAction(p);
+      p.rule12 = getRule12(p.key);
+      p.rule12Rec = getRule12Recommendation(p.rule12, p.rank);
       return p;
     });
   }
@@ -1205,6 +1321,7 @@
       if (currentFilter === 'promote' && p.rankAction?.type !== 'promote') return false;
       if (currentFilter === 'demote' && p.rankAction?.type !== 'demote') return false;
       if (currentFilter === 'kick' && p.rankAction?.type !== 'kick') return false;
+      if (currentFilter === 'rule12' && p.rule12.count <= 0) return false;
       if (currentFilter === 'yes' && p.rec.level !== 'yes') return false;
       if (currentFilter === 'warn' && p.rec.level !== 'warn') return false;
       if (currentFilter === 'no' && p.rec.level !== 'no') return false;
@@ -1275,6 +1392,21 @@
             <span>Dest.: <b class="dest-val">${p.totalDestruction}%</b></span>
           </div>
           <div class="history-row">${historyHtml}</div>
+          <div class="rule12-bar">
+            <div class="rule12-top">
+              <span class="rule12-label">⏰ Faltas regla 12h: <b>${p.rule12.count}</b></span>
+              <div class="rule12-controls">
+                ${p.rule12.count >= 2 ? `
+                  <button class="btn btn-sm ${p.rule12.servedBench ? 'btn-green' : ''}" onclick="toggleRule12Bench(decodeURIComponent('${encodedKey}'))">
+                    ${p.rule12.servedBench ? '✅ Banca cumplida' : '🪑 Castigado sin guerra'}
+                  </button>
+                ` : ''}
+                ${p.rule12.count > 0 ? `<button class="btn btn-sm" onclick="changeRule12(decodeURIComponent('${encodedKey}'), -1)">−</button>` : ''}
+                <button class="btn btn-sm btn-red" onclick="changeRule12(decodeURIComponent('${encodedKey}'), 1)">+ Falta 12h</button>
+              </div>
+            </div>
+            ${p.rule12Rec ? `<div class="rule12-rec ${p.rule12Rec.cls}">${escapeHtml(p.rule12Rec.text)}</div>` : ''}
+          </div>
           <div class="player-actions">
             <button class="btn btn-primary btn-sm" onclick="openHistoryModal(decodeURIComponent('${encodedKey}'))">
               📋 Copiar historial
@@ -1767,6 +1899,7 @@
           wars: data.wars,
           hidden: data.hidden || [],
           ranks: data.ranks || {},
+          rule12h: data.rule12h || {},
           messages: Array.isArray(data.messages) && data.messages.length ? data.messages : structuredClone(DEFAULT_MESSAGES)
         };
         saveState();
